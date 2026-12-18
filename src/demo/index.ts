@@ -74,7 +74,7 @@ export function validateDemoUpstreams(gateway: any): string | null {
     }
   }
 
-  for (const category of ['text', 'image', 'video', 'audio', 'mcp']) {
+  for (const category of ['text'] as const) {
     const userConfig = gateway?.[category]?.userConfig;
     if (!userConfig || typeof userConfig !== 'object') continue;
     const targets = Array.isArray(userConfig.targets)

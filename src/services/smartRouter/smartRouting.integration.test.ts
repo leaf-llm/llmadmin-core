@@ -69,10 +69,6 @@ function makeConfig(smartOverrides: Record<string, any> = {}) {
           ...smartOverrides,
         },
       },
-      image: { routing: [], userConfig: null },
-      video: { routing: [], userConfig: null },
-      audio: { routing: [], userConfig: null },
-      mcp: { routing: [], userConfig: null },
     },
     server: { port: 8700, headless: false },
   };

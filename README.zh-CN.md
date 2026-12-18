@@ -3,7 +3,7 @@
 > 同时兼容 OpenAI 与 Anthropic 协议的 LLM 网关，自托管，内置本地管理界面与用量统计。
 
 > **📌 本项目 fork 自 [Portkey AI Gateway](https://github.com/Portkey-AI/gateway)。**
-> `llmadmin-core` 基于 Portkey 的开源版本构建，并在此之上加入了：本地管理界面与用量统计、统一的 `settings`+`gateway` 配置 schema、按模态拆分的路由表，以及开箱即用的 Anthropic 兼容协议转换。感谢 Portkey 团队打下的基础；所有上游贡献记录保留在 [`LICENSE`](./LICENSE) 与源文件头中。
+> `llmadmin-core` 基于 Portkey 的开源版本构建，并在此之上加入了：本地管理界面与用量统计、统一的 `settings`+`gateway` 配置 schema、文本生成路由表，以及开箱即用的 Anthropic 兼容协议转换。感谢 Portkey 团队打下的基础；所有上游贡献记录保留在 [`LICENSE`](./LICENSE) 与源文件头中。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 [![Forked from Portkey](https://img.shields.io/badge/fork-Portkey%20AI%20Gateway-blue)](https://github.com/Portkey-AI/gateway)
@@ -21,13 +21,13 @@
 
 - **新增一等公民级别的双协议支持。** 同一个网关同时提供 `/v1/chat/completions`（OpenAI 形态）和 `/v1/messages`（Anthropic 形态），并在两种格式之间做透明转换——任意协议的客户端都可以路由到任意上游，包括用 OpenAI 形态的请求访问 Anthropic 原生服务，反之亦然。
 - **加固了测试套件。** 加强了请求生命周期、协议转换器、条件路由器、用量统计存储的单元测试与集成测试，让 Features 章节中承诺的行为在每个版本都保持稳定。
-- **重构了配置 schema。** 废弃了旧的顶层 `plugins_enabled` + `integrations[]` 结构，改为统一的 `settings` + `gateway` 块，新增按模态拆分的路由表（`text` / `image` / `video` / `audio` / `mcp`）、带 `apiKey` / `baseUrl` / `baseUrlAnthropic` / `lastSyncedAt` / `remark` 字段的 provider 条目，以及在运行时决定 `fallback` 还是 `loadbalance` 派发的 `userConfig.strategy` 块。完整形态见 [`conf.example.json`](./conf.example.json)。
+- **重构了配置 schema。** 废弃了旧的顶层 `plugins_enabled` + `integrations[]` 结构，改为统一的 `settings` + `gateway` 块，新增文本生成路由表（`text`）、带 `apiKey` / `baseUrl` / `baseUrlAnthropic` / `lastSyncedAt` / `remark` 字段的 provider 条目，以及在运行时决定 `fallback` 还是 `loadbalance` 派发的 `userConfig.strategy` 块。完整形态见 [`conf.example.json`](./conf.example.json)。
 
 ## 功能特性
 
 - **统一接口 (Unified interface)。** 每个协议一个端点、一套配置 schema、一套 handler。约 80 个 provider 以同一形态接入，新增模型或替换上游都不会影响客户端。协议入口在 [`src/handlers/`](./src/handlers/)，provider 适配器在 [`src/providers/`](./src/providers/)。
 - **双协议支持 (Dual protocol support)。** `/v1/chat/completions`（OpenAI 形态）与 `/v1/messages`（Anthropic 形态）均为一等公民。跨格式转换逻辑位于 [`src/providers/openai/messages.ts`](./src/providers/openai/messages.ts)，入口分别是 [`src/handlers/chatCompletionsHandler.ts`](./src/handlers/chatCompletionsHandler.ts) 与 [`src/handlers/messagesHandler.ts`](./src/handlers/messagesHandler.ts)。
-- **自定义模型路由 (Custom model routing)。** 通过 [`src/services/conditionalRouter.ts`](./src/services/conditionalRouter.ts) 提供声明式的 fallback 与 loadbalance 策略。支持按模态拆分的路由表（`text` / `image` / `video` / `audio` / `mcp`）、每个 provider 独立的 custom host，以及在 `userConfig.strategy` 块中声明运行时的派发方式。要接入新模型，只需在 `gateway.text.routing` 中新增一行，并在 `gateway.providers` 中加入对应条目。
+- **自定义模型路由 (Custom model routing)。** 通过 [`src/services/conditionalRouter.ts`](./src/services/conditionalRouter.ts) 提供声明式的 fallback 与 loadbalance 策略。支持文本生成路由表（`text`）、每个 provider 独立的 custom host，以及在 `userConfig.strategy` 块中声明运行时的派发方式。要接入新模型，只需在 `gateway.text.routing` 中新增一行，并在 `gateway.providers` 中加入对应条目。
 - **用量统计 (Usage statistics)。** 每个 provider 每日维度的计数（请求数、成功/失败、输入/输出 token，支持处还包括缓存 token）由 [`src/middlewares/log/index.ts`](./src/middlewares/log/index.ts) 记录，并通过本地管理界面查看。数据保留在宿主机上——无外部 SaaS，无遥测外发。
 - **流式响应 (Streaming)。** 同时支持 OpenAI 与 Anthropic 的 SSE 格式，使用 [`src/handlers/streamHandler.ts`](./src/handlers/streamHandler.ts) 中的分块压缩。
 
@@ -107,8 +107,8 @@ curl http://localhost:8700/admin/health
 
 - **`settings`** —— plugin 启用、缓存开关、旧版 integrations 列表。
 - **`gateway.providers`** —— 每个 provider 的配置条目：`id`、`apiKey`、`baseUrl`、可选的 `baseUrlAnthropic`（用于在自定义 host 上提供 Anthropic 协议的 provider）、`lastSyncedAt`、自由格式的 `remark`。
-- **`gateway.<modality>.routing`** —— 按模态的路由表（`text`、`image`、`video`、`audio`、`mcp`）。每一行固定一个 `(provider, model, configId)` 三元组，并标记它是否是主用。
-- **`gateway.<modality>.userConfig`** —— 运行时策略：`fallback`（带 `on_status_codes`）或 `loadbalance`，以及用于派发请求的 `targets` 数组。
+- **`gateway.text.routing`** —— 文本生成路由表。每一行固定一个 `(provider, model, configId)` 三元组，并标记它是否是主用。
+- **`gateway.text.userConfig`** —— 运行时策略：`fallback`（带 `on_status_codes`）或 `loadbalance`，以及用于派发请求的 `targets` 数组。
 - **`server`** —— 监听端口与 headless 标志。
 
 `settings.plugins_enabled` 中列出的 plugin 会在请求处理流程中插入附加能力。`default` plugin 是必需的，提供重试、fallback 与负载均衡。其余 plugin 是 guardrail（如 `aporia`、`sydelabs`、`pillar`、`patronus`、`pangea`、`promptsecurity`、`panw-prisma-airs`、`walledai`）。
@@ -140,8 +140,6 @@ Provider 分为两个层级。
 - **更多超大规模 / 直连 API：** `azure-openai`, `bedrock`, `google-vertex-ai`, `google-openai`, `azure-ai-inference`, `workers-ai`, `sagemaker`, `lambda`
 - **更多 Anthropic-compatible / 聚合器：** `openrouter`, `lingyi`, `mistral-ai`, `z-ai`, `krutrim`, `cerebras`, `groq`, `fireworks-ai`, `together-ai`, `hyperbolic`, `lepton`, `novita-ai`, `nebius`, `kluster-ai`, `ovhcloud`, `nscale`, `oracle`, `cometapi`, `iointelligence`, `siliconflow`, `predibase`, `sambanova`, `inference-net`
 - **开源 / 自托管：** `ollama`, `huggingface`, `x-ai`, `replicate`, `cohere`, `ai21`, `deepinfra`, `anyscale`, `palm`, `perplexity-ai`, `voyage`, `jina`, `nomic`, `milvus`, `qdrant`, `upstage`, `cortex`, `featherless-ai`, `lemonfox-ai`, `monsterapi`, `deepbricks`, `ncompass`, `nextbit`, `matterai`, `modal`, `triton`, `bytez`, `aibadgr`, `reka-ai`, `segmind`, `302ai`
-- **图像 / 3D / 音频：** `stability-ai`, `recraft-ai`, `tripo3d`, `meshy`
-
 要把这一层的 provider 升级到 UI 列表，请编辑 [`SUPPORTED_PROVIDERS`](./src/admin/config/store.ts)，并遵循 [添加新 provider 集成](./CONTRIBUTING.md#adding-a-new-provider-integration) 指南。
 
 ## 贡献

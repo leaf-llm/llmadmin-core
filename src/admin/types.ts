@@ -1,14 +1,8 @@
 export type ProviderId = string;
 
-export type ModelCategory = 'text' | 'image' | 'video' | 'audio' | 'mcp';
+export type ModelCategory = 'text';
 
-export const MODEL_CATEGORIES: ModelCategory[] = [
-  'text',
-  'image',
-  'video',
-  'audio',
-  'mcp',
-];
+export const MODEL_CATEGORIES: ModelCategory[] = ['text'];
 
 export type ProviderStatus = 'connected' | 'disconnected' | 'unknown';
 

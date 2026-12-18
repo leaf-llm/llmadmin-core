@@ -75,6 +75,18 @@ describe('admin config API', () => {
       body: JSON.stringify({
         providers: {},
         text: { routing: [], userConfig: null },
+      }),
+    });
+    expect(res.status).toBe(200);
+  });
+
+  it('drops legacy non-text modality sections on save', async () => {
+    const res = await adminApp.request('/config', {
+      method: 'PUT',
+      headers: { ...AUTH, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        providers: {},
+        text: { routing: [], userConfig: null },
         image: { routing: [], userConfig: null },
         video: { routing: [], userConfig: null },
         audio: { routing: [], userConfig: null },
@@ -82,6 +94,15 @@ describe('admin config API', () => {
       }),
     });
     expect(res.status).toBe(200);
+    const body = await json(res);
+    expect(body.config).toEqual({
+      providers: {},
+      text: { routing: [], userConfig: null },
+    });
+    expect(body.unified.gateway).not.toHaveProperty('image');
+    expect(body.unified.gateway).not.toHaveProperty('video');
+    expect(body.unified.gateway).not.toHaveProperty('audio');
+    expect(body.unified.gateway).not.toHaveProperty('mcp');
   });
 
   it('fails closed in production when ADMIN_TOKEN is missing', async () => {
@@ -128,10 +149,6 @@ describe('admin config API', () => {
         ],
         userConfig: null,
       },
-      image: { routing: [], userConfig: null },
-      video: { routing: [], userConfig: null },
-      audio: { routing: [], userConfig: null },
-      mcp: { routing: [], userConfig: null },
     };
 
     const put = await adminApp.request('/config', {
@@ -165,10 +182,6 @@ describe('admin config API', () => {
           ],
         },
         text: { routing: [], userConfig: null },
-        image: { routing: [], userConfig: null },
-        video: { routing: [], userConfig: null },
-        audio: { routing: [], userConfig: null },
-        mcp: { routing: [], userConfig: null },
       }),
     });
     expect(res.status).toBe(400);
@@ -216,10 +229,6 @@ describe('admin config API', () => {
         userConfig: null,
         smartRouting,
       },
-      image: { routing: [], userConfig: null },
-      video: { routing: [], userConfig: null },
-      audio: { routing: [], userConfig: null },
-      mcp: { routing: [], userConfig: null },
     };
 
     const put = await adminApp.request('/config', {
@@ -293,10 +302,6 @@ describe('admin config API', () => {
           },
         },
       },
-      image: { routing: [], userConfig: null },
-      video: { routing: [], userConfig: null },
-      audio: { routing: [], userConfig: null },
-      mcp: { routing: [], userConfig: null },
     };
 
     const put = await adminApp.request('/config', {
@@ -357,10 +362,6 @@ describe('admin config API', () => {
       body: JSON.stringify({
         providers: {},
         text: { routing: [], userConfig: null },
-        image: { routing: [], userConfig: null },
-        video: { routing: [], userConfig: null },
-        audio: { routing: [], userConfig: null },
-        mcp: { routing: [], userConfig: null },
       }),
     });
     expect(put.status).toBe(200);
@@ -375,10 +376,6 @@ describe('admin config API', () => {
       body: JSON.stringify({
         providers: {},
         text: { routing: [], userConfig: null },
-        image: { routing: [], userConfig: null },
-        video: { routing: [], userConfig: null },
-        audio: { routing: [], userConfig: null },
-        mcp: { routing: [], userConfig: null },
       }),
     });
     expect(stale.status).toBe(409);

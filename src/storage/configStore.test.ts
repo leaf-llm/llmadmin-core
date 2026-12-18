@@ -16,6 +16,10 @@ describe('config storage', () => {
     const loaded = await ensureConfigLoaded({ force: true });
     expect(loaded.version).toBe('0');
     expect(loaded.doc.gateway.providers).toEqual({});
+    expect(Object.keys(loaded.doc.gateway).sort()).toEqual([
+      'providers',
+      'text',
+    ]);
     expect(getConfig()?.gateway.text.routing).toEqual([]);
   });
 

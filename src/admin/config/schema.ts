@@ -131,16 +131,24 @@ const categorySchema = z
   })
   .passthrough();
 
-export const gatewaySchema = z
-  .object({
-    providers: z.record(z.string(), z.array(providerConfigSchema).max(200)).default({}),
-    text: categorySchema.optional(),
-    image: categorySchema.optional(),
-    video: categorySchema.optional(),
-    audio: categorySchema.optional(),
-    mcp: categorySchema.optional(),
-  })
-  .passthrough();
+const stripLegacyCategories = (value: unknown) => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const { image: _image, video: _video, audio: _audio, mcp: _mcp, ...rest } =
+    value as Record<string, unknown>;
+  return rest;
+};
+
+export const gatewaySchema = z.preprocess(
+  stripLegacyCategories,
+  z
+    .object({
+      providers: z
+        .record(z.string(), z.array(providerConfigSchema).max(200))
+        .default({}),
+      text: categorySchema.optional(),
+    })
+    .passthrough()
+);
 
 export const settingsSchema = z
   .object({

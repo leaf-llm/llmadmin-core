@@ -57,10 +57,6 @@ export function getDefaultUiConfig(): UiConfigFile {
   return {
     providers: {},
     text: createEmptyCategoryConfig(),
-    image: createEmptyCategoryConfig(),
-    video: createEmptyCategoryConfig(),
-    audio: createEmptyCategoryConfig(),
-    mcp: createEmptyCategoryConfig(),
   };
 }
 
@@ -83,19 +79,12 @@ function normalizeCategory(value: any): CategoryConfig {
 }
 
 export function normalizeUiConfig(gateway: any): UiConfigFile {
-  const defaults = getDefaultUiConfig();
   return {
-    ...defaults,
-    ...(gateway && typeof gateway === 'object' ? gateway : {}),
     providers:
       gateway?.providers && typeof gateway.providers === 'object'
         ? gateway.providers
         : {},
     text: normalizeCategory(gateway?.text),
-    image: normalizeCategory(gateway?.image),
-    video: normalizeCategory(gateway?.video),
-    audio: normalizeCategory(gateway?.audio),
-    mcp: normalizeCategory(gateway?.mcp),
   };
 }
 

@@ -281,12 +281,20 @@ function validateProviderUrls(gateway: any): string | null {
   return null;
 }
 
+function normalizeUnifiedDoc(doc: Record<string, any>): Record<string, any> {
+  const unified = structuredClone(doc);
+  if (unified.gateway && typeof unified.gateway === 'object') {
+    unified.gateway = normalizeUiConfig(unified.gateway);
+  }
+  return unified;
+}
+
 function configResponse(doc: Record<string, any>, version: string) {
   return {
     ok: true,
     existed: version !== '0',
     config: normalizeUiConfig(doc.gateway),
-    unified: doc,
+    unified: normalizeUnifiedDoc(doc),
     version,
   };
 }
@@ -375,7 +383,7 @@ adminApp.put('/config', async (c) => {
 
 adminApp.delete('/config', async (c) => {
   const category = c.req.query('category');
-  const validCategories = ['text', 'image', 'video', 'audio', 'mcp'];
+  const validCategories = ['text'];
   if (category && !validCategories.includes(category)) {
     return c.json(
       {
@@ -435,7 +443,8 @@ function redactUnifiedConfig(doc: Record<string, any>): Record<string, any> {
 adminApp.get('/config/export', async (c) => {
   const { doc } = await loadUnifiedConfig();
   const redact = c.req.query('redact') === 'true';
-  const config = redact ? redactUnifiedConfig(doc) : doc;
+  const normalized = normalizeUnifiedDoc(doc);
+  const config = redact ? redactUnifiedConfig(normalized) : normalized;
   if (c.req.query('download') === '1') {
     c.header(
       'Content-Disposition',

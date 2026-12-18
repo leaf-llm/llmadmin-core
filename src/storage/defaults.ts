@@ -20,10 +20,6 @@ export function createDefaultUnifiedConfig(): Record<string, any> {
     gateway: {
       providers: {},
       text: emptyCategory(),
-      image: emptyCategory(),
-      video: emptyCategory(),
-      audio: emptyCategory(),
-      mcp: emptyCategory(),
     },
     server: { port: 8700, headless: false },
   };

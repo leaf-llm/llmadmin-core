@@ -108,22 +108,6 @@
           }
         ]
       }
-    },
-    "image": {
-      "routing": [],
-      "userConfig": null
-    },
-    "video": {
-      "routing": [],
-      "userConfig": null
-    },
-    "audio": {
-      "routing": [],
-      "userConfig": null
-    },
-    "mcp": {
-      "routing": [],
-      "userConfig": null
     }
   },
   "server": {
