@@ -41,7 +41,7 @@ The following are not security vulnerabilities in this project:
 - **Prompt injection in user content** — a provider's response can be influenced by the prompts you send it. That is a property of the upstream model, not of this gateway.
 - **Provider-side outages or quota issues** — report those to the provider (OpenAI, Anthropic, etc.).
 - **Vulnerabilities in third-party plugins** — see the upstream `plugins/<name>/` project. We list the upstream source in each plugin's manifest.
-- **Issues in the public admin API when `ADMIN_TOKEN` is unset** — the admin routes default to *unauthenticated* when `ADMIN_TOKEN` is empty (see `src/admin/routes.ts`). Set the env var in any non-local deployment.
+- **Issues in the public admin API when no admin token is configured** — the admin routes default to *unauthenticated* when both `ADMIN_TOKEN` and `settings.admin_token` are empty (see `src/admin/routes.ts`). Set `ADMIN_TOKEN` or the token in the Settings page in any non-local deployment.
 
 ## Acknowledgements
 

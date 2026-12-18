@@ -40,73 +40,80 @@
       ]
     },
     "text": {
-      "routing": [
-        {
-          "provider": "openai",
-          "model": "gpt-4o-mini",
-          "configId": "REPLACE_ME",
-          "isPrimary": true
-        },
-        {
-          "provider": "anthropic",
-          "model": "claude-3-5-sonnet-latest",
-          "configId": "REPLACE_ME",
-          "isPrimary": true
-        },
-        {
-          "provider": "deepseek",
-          "model": "deepseek-chat",
-          "configId": "REPLACE_ME",
-          "isPrimary": false
-        }
-      ],
-      "userConfig": {
-        "strategy": {
-          "mode": "fallback",
-          "on_status_codes": [400, 402, 424, 429, 500, 502, 503, 504]
-        },
-        "targets": [
-          {
-            "provider": "openai",
-            "api_key": "REPLACE_ME",
-            "override_params": { "model": "gpt-4o-mini" },
-            "custom_host": "https://api.openai.com/v1"
-          },
-          {
-            "provider": "anthropic",
-            "api_key": "REPLACE_ME",
-            "override_params": { "model": "claude-3-5-sonnet-latest" },
-            "custom_host": "https://api.anthropic.com/v1",
-            "custom_host_anthropic": "https://api.anthropic.com/v1",
-            "inputMutators": [
-              {
-                "type": "plugin",
-                "name": "Prompt Cache",
-                "id": "promptcache.promptCache",
-                "parameters": {
-                  "fixedPrompt": "You are a careful, helpful assistant. Always answer in English.",
-                  "applyToRole": "system",
-                  "createIfMissing": true,
-                  "addBreakpointToLastUser": true
-                }
-              }
-            ]
-          },
-          {
+      "activePlan": "1",
+      "plans": {
+        "1": {
+          "routing": [
+            {
+              "provider": "openai",
+              "model": "gpt-4o-mini",
+              "configId": "REPLACE_ME",
+              "isPrimary": true
+            },
+            {
+              "provider": "anthropic",
+              "model": "claude-3-5-sonnet-latest",
+              "configId": "REPLACE_ME",
+              "isPrimary": true
+            },
+            {
+              "provider": "deepseek",
+              "model": "deepseek-chat",
+              "configId": "REPLACE_ME",
+              "isPrimary": false
+            }
+          ],
+          "userConfig": {
             "strategy": {
-              "mode": "loadbalance"
+              "mode": "fallback",
+              "on_status_codes": [400, 402, 424, 429, 500, 502, 503, 504]
             },
             "targets": [
               {
-                "provider": "deepseek",
+                "provider": "openai",
                 "api_key": "REPLACE_ME",
-                "override_params": { "model": "deepseek-chat" },
-                "custom_host": "https://api.deepseek.com/v1",
-                "custom_host_anthropic": "https://api.deepseek.com/anthropic/v1"
+                "override_params": { "model": "gpt-4o-mini" },
+                "custom_host": "https://api.openai.com/v1"
+              },
+              {
+                "provider": "anthropic",
+                "api_key": "REPLACE_ME",
+                "override_params": { "model": "claude-3-5-sonnet-latest" },
+                "custom_host": "https://api.anthropic.com/v1",
+                "custom_host_anthropic": "https://api.anthropic.com/v1",
+                "inputMutators": [
+                  {
+                    "type": "plugin",
+                    "name": "Prompt Cache",
+                    "id": "promptcache.promptCache",
+                    "parameters": {
+                      "fixedPrompt": "You are a careful, helpful assistant. Always answer in English.",
+                      "applyToRole": "system",
+                      "createIfMissing": true,
+                      "addBreakpointToLastUser": true
+                    }
+                  }
+                ]
+              },
+              {
+                "strategy": {
+                  "mode": "loadbalance"
+                },
+                "targets": [
+                  {
+                    "provider": "deepseek",
+                    "api_key": "REPLACE_ME",
+                    "override_params": { "model": "deepseek-chat" },
+                    "custom_host": "https://api.deepseek.com/v1",
+                    "custom_host_anthropic": "https://api.deepseek.com/anthropic/v1"
+                  }
+                ]
               }
             ]
           }
-        ]
+        },
+        "2": { "routing": [], "userConfig": null },
+        "3": { "routing": [], "userConfig": null }
       }
     }
   },

@@ -27,7 +27,7 @@ English | [中文](./README.zh-CN.md)
 
 - **Unified interface.** One endpoint per protocol, one config schema, one set of handlers. ~80 providers are wired in the same shape, so adding a new model or swapping an upstream doesn't change the client. See [`src/handlers/`](./src/handlers/) for the per-protocol entrypoints and [`src/providers/`](./src/providers/) for the provider adapters.
 - **Dual protocol support.** `/v1/chat/completions` (OpenAI shape) and `/v1/messages` (Anthropic shape) are both first-class. Cross-format translation lives in [`src/providers/openai/messages.ts`](./src/providers/openai/messages.ts) — the entry points are [`src/handlers/chatCompletionsHandler.ts`](./src/handlers/chatCompletionsHandler.ts) and [`src/handlers/messagesHandler.ts`](./src/handlers/messagesHandler.ts).
-- **Custom model routing.** Declarative fallback and load-balance strategies via [`src/services/conditionalRouter.ts`](./src/services/conditionalRouter.ts). A text-generation routing table (`text`), per-provider custom hosts, and a `userConfig.strategy` block that decides what runs in fallback vs. load-balance mode. Add a row to `gateway.text.routing` and a matching entry in `gateway.providers` to onboard a new model.
+- **Custom model routing.** Declarative fallback and load-balance strategies via [`src/services/conditionalRouter.ts`](./src/services/conditionalRouter.ts). Text generation supports three switchable routing plans (`gateway.text.activePlan` + `gateway.text.plans['1'|'2'|'3']`) that share one provider pool while keeping independent `routing`, `userConfig`, and `smartRouting` settings. Add a row to the active plan's routing table and a matching entry in `gateway.providers` to onboard a new model.
 - **Usage statistics.** Per-day per-provider counts (requests, success/failure, input/output tokens, cache tokens where supported) recorded by [`src/middlewares/log/index.ts`](./src/middlewares/log/index.ts) and surfaced through the local admin. Data stays on the host — no external SaaS, no telemetry egress.
 - **Streaming.** OpenAI and Anthropic SSE formats both supported, with chunked compression in [`src/handlers/streamHandler.ts`](./src/handlers/streamHandler.ts).
 
@@ -146,11 +146,15 @@ config store and returns 503 when PostgreSQL is unavailable.
 
 The config file (`conf.json`, gitignored) has three top-level blocks:
 
-- **`settings`** — plugin enablement, cache toggle, legacy integrations list.
+- **`settings`** — plugin enablement, cache toggle, legacy integrations list, and optional `admin_token` (set from the UI Settings page; overrides the `ADMIN_TOKEN` environment variable).
 - **`gateway.providers`** — per-provider config entries: `id`, `apiKey`, `baseUrl`, optional `baseUrlAnthropic` (for providers that speak the Anthropic protocol on a custom host), `lastSyncedAt`, free-form `remark`.
-- **`gateway.text.routing`** — text-generation routing table. Each row pins a `(provider, model, configId)` triple and marks whether it is a primary.
-- **`gateway.text.userConfig`** — runtime strategy: `fallback` (with `on_status_codes`) or `loadbalance`, and the resolved `targets` array used to dispatch requests.
+- **`gateway.text.activePlan`** — active routing plan id (`1`, `2`, or `3`; defaults to `1`).
+- **`gateway.text.plans.<id>.routing`** — routing table for that plan. Each row pins a `(provider, model, configId)` triple and marks whether it is a primary.
+- **`gateway.text.plans.<id>.userConfig`** — runtime strategy: `fallback` (with `on_status_codes`) or `loadbalance`, and the resolved `targets` array used to dispatch requests.
+- **`gateway.text.plans.<id>.smartRouting`** — optional smart routing configuration for that plan.
 - **`server`** — listen port and headless flag.
+
+The legacy flat `gateway.text.routing` / `userConfig` / `smartRouting` shape is still accepted and automatically treated as plan `1`.
 
 Plugins listed in `settings.plugins_enabled` augment request handling. The `default` plugin is required and provides retries, fallbacks, and load balancing. The remaining plugins are guardrails (e.g. `aporia`, `sydelabs`, `pillar`, `patronus`, `pangea`, `promptsecurity`, `panw-prisma-airs`, `walledai`).
 

@@ -27,7 +27,7 @@
 
 - **统一接口 (Unified interface)。** 每个协议一个端点、一套配置 schema、一套 handler。约 80 个 provider 以同一形态接入，新增模型或替换上游都不会影响客户端。协议入口在 [`src/handlers/`](./src/handlers/)，provider 适配器在 [`src/providers/`](./src/providers/)。
 - **双协议支持 (Dual protocol support)。** `/v1/chat/completions`（OpenAI 形态）与 `/v1/messages`（Anthropic 形态）均为一等公民。跨格式转换逻辑位于 [`src/providers/openai/messages.ts`](./src/providers/openai/messages.ts)，入口分别是 [`src/handlers/chatCompletionsHandler.ts`](./src/handlers/chatCompletionsHandler.ts) 与 [`src/handlers/messagesHandler.ts`](./src/handlers/messagesHandler.ts)。
-- **自定义模型路由 (Custom model routing)。** 通过 [`src/services/conditionalRouter.ts`](./src/services/conditionalRouter.ts) 提供声明式的 fallback 与 loadbalance 策略。支持文本生成路由表（`text`）、每个 provider 独立的 custom host，以及在 `userConfig.strategy` 块中声明运行时的派发方式。要接入新模型，只需在 `gateway.text.routing` 中新增一行，并在 `gateway.providers` 中加入对应条目。
+- **自定义模型路由 (Custom model routing)。** 通过 [`src/services/conditionalRouter.ts`](./src/services/conditionalRouter.ts) 提供声明式的 fallback 与 loadbalance 策略。文本生成支持三套可切换的路由方案（`gateway.text.activePlan` + `gateway.text.plans['1'|'2'|'3']`），它们共享同一套 provider 配置，同时各自保存独立的 `routing`、`userConfig` 与 `smartRouting`。要接入新模型，只需在当前方案的 `routing` 中新增一行，并在 `gateway.providers` 中加入对应条目。
 - **用量统计 (Usage statistics)。** 每个 provider 每日维度的计数（请求数、成功/失败、输入/输出 token，支持处还包括缓存 token）由 [`src/middlewares/log/index.ts`](./src/middlewares/log/index.ts) 记录，并通过本地管理界面查看。数据保留在宿主机上——无外部 SaaS，无遥测外发。
 - **流式响应 (Streaming)。** 同时支持 OpenAI 与 Anthropic 的 SSE 格式，使用 [`src/handlers/streamHandler.ts`](./src/handlers/streamHandler.ts) 中的分块压缩。
 
@@ -105,11 +105,15 @@ curl http://localhost:8700/admin/health
 
 配置文件（`conf.json`，已被 gitignore）有三个顶层块：
 
-- **`settings`** —— plugin 启用、缓存开关、旧版 integrations 列表。
+- **`settings`** —— plugin 启用、缓存开关、旧版 integrations 列表，以及可选的 `admin_token`（可在设置页修改，优先于 `ADMIN_TOKEN` 环境变量）。
 - **`gateway.providers`** —— 每个 provider 的配置条目：`id`、`apiKey`、`baseUrl`、可选的 `baseUrlAnthropic`（用于在自定义 host 上提供 Anthropic 协议的 provider）、`lastSyncedAt`、自由格式的 `remark`。
-- **`gateway.text.routing`** —— 文本生成路由表。每一行固定一个 `(provider, model, configId)` 三元组，并标记它是否是主用。
-- **`gateway.text.userConfig`** —— 运行时策略：`fallback`（带 `on_status_codes`）或 `loadbalance`，以及用于派发请求的 `targets` 数组。
+- **`gateway.text.activePlan`** —— 当前生效的方案编号（`1`、`2` 或 `3`，默认 `1`）。
+- **`gateway.text.plans.<id>.routing`** —— 该方案的文本生成路由表。每一行固定一个 `(provider, model, configId)` 三元组，并标记它是否是主用。
+- **`gateway.text.plans.<id>.userConfig`** —— 该方案的运行时策略：`fallback`（带 `on_status_codes`）或 `loadbalance`，以及用于派发请求的 `targets` 数组。
+- **`gateway.text.plans.<id>.smartRouting`** —— 该方案可选的智能路由配置。
 - **`server`** —— 监听端口与 headless 标志。
+
+旧版扁平写法 `gateway.text.routing` / `userConfig` / `smartRouting` 仍然兼容，会自动视为方案 `1`。
 
 `settings.plugins_enabled` 中列出的 plugin 会在请求处理流程中插入附加能力。`default` plugin 是必需的，提供重试、fallback 与负载均衡。其余 plugin 是 guardrail（如 `aporia`、`sydelabs`、`pillar`、`patronus`、`pangea`、`promptsecurity`、`panw-prisma-airs`、`walledai`）。
 
