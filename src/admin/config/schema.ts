@@ -131,6 +131,15 @@ const categorySchema = z
   })
   .passthrough();
 
+const textCategorySchema = categorySchema
+  .extend({
+    activePlan: z.string().max(20).optional(),
+    plans: z
+      .record(z.string().max(20), categorySchema)
+      .optional(),
+  })
+  .passthrough();
+
 const stripLegacyCategories = (value: unknown) => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
   const { image: _image, video: _video, audio: _audio, mcp: _mcp, ...rest } =
@@ -145,7 +154,7 @@ export const gatewaySchema = z.preprocess(
       providers: z
         .record(z.string(), z.array(providerConfigSchema).max(200))
         .default({}),
-      text: categorySchema.optional(),
+      text: textCategorySchema.optional(),
     })
     .passthrough()
 );

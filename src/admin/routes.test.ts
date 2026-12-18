@@ -97,12 +97,106 @@ describe('admin config API', () => {
     const body = await json(res);
     expect(body.config).toEqual({
       providers: {},
-      text: { routing: [], userConfig: null },
+      text: {
+        routing: [],
+        userConfig: null,
+        activePlan: '1',
+        plans: {
+          '1': { routing: [], userConfig: null },
+          '2': { routing: [], userConfig: null },
+          '3': { routing: [], userConfig: null },
+        },
+      },
     });
     expect(body.unified.gateway).not.toHaveProperty('image');
     expect(body.unified.gateway).not.toHaveProperty('video');
     expect(body.unified.gateway).not.toHaveProperty('audio');
     expect(body.unified.gateway).not.toHaveProperty('mcp');
+  });
+
+  it('round-trips multiple text routing plans and the active plan', async () => {
+    const gateway = {
+      providers: {
+        deepseek: [
+          {
+            id: 'cfg-1',
+            apiKey: 'sk-test',
+            baseUrl: 'https://api.deepseek.com/v1',
+            lastSyncedAt: '2026-01-01T00:00:00.000Z',
+          },
+        ],
+      },
+      text: {
+        activePlan: '2',
+        plans: {
+          '1': {
+            routing: [
+              {
+                provider: 'deepseek',
+                model: 'plan-one-model',
+                configId: 'cfg-1',
+                isPrimary: true,
+              },
+            ],
+            userConfig: null,
+          },
+          '2': {
+            routing: [
+              {
+                provider: 'deepseek',
+                model: 'plan-two-model',
+                configId: 'cfg-1',
+                isPrimary: true,
+              },
+            ],
+            userConfig: null,
+            smartRouting: {
+              enabled: true,
+              roles: {
+                design: {
+                  provider: 'deepseek',
+                  configId: 'cfg-1',
+                  model: 'plan-two-model',
+                },
+                implement: {
+                  provider: 'deepseek',
+                  configId: 'cfg-1',
+                  model: 'plan-two-model',
+                },
+              },
+            },
+          },
+          '3': { routing: [], userConfig: null },
+        },
+      },
+    };
+
+    const put = await adminApp.request('/config', {
+      method: 'PUT',
+      headers: { ...AUTH, 'Content-Type': 'application/json' },
+      body: JSON.stringify(gateway),
+    });
+    expect(put.status).toBe(200);
+    const saved = await json(put);
+    expect(saved.config.text.activePlan).toBe('2');
+    expect(saved.config.text.routing[0].model).toBe('plan-two-model');
+    expect(saved.config.text.plans['1'].routing[0].model).toBe(
+      'plan-one-model'
+    );
+    expect(saved.config.text.plans['2'].smartRouting.enabled).toBe(true);
+    expect(saved.config.text.plans['3'].routing).toEqual([]);
+
+    const reload = await json(
+      await adminApp.request('/config', { headers: AUTH })
+    );
+    expect(reload.config.text.activePlan).toBe('2');
+    expect(reload.config.text.plans['1'].routing[0].model).toBe(
+      'plan-one-model'
+    );
+    expect(reload.config.text.plans['2'].routing[0].model).toBe(
+      'plan-two-model'
+    );
+    expect(reload.config.text.plans['2'].smartRouting.enabled).toBe(true);
   });
 
   it('fails closed in production when ADMIN_TOKEN is missing', async () => {

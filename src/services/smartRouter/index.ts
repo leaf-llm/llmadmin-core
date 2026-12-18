@@ -1,5 +1,6 @@
 import { Context } from 'hono';
 import { loadUnifiedConfig } from '../../admin/config/store';
+import { getActiveTextPlan } from '../../admin/config/textPlans';
 import { RouterError } from '../../errors/RouterError';
 import { tryTargetsRecursively } from '../../handlers/handlerUtils';
 import { Options } from '../../types/requestBody';
@@ -66,7 +67,7 @@ function shortHash(value: string): string {
 }
 
 function getSmartConfig(gateway: any): SmartRoutingConfig | null {
-  const smart = gateway?.text?.smartRouting;
+  const smart = getActiveTextPlan(gateway)?.smartRouting;
   if (!smart || typeof smart !== 'object') return null;
   return smart as SmartRoutingConfig;
 }

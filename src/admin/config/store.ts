@@ -1,4 +1,5 @@
 import { ModelCategory, ProviderId } from '../types';
+import { buildUiTextCategory, type UiTextCategoryConfig } from './textPlans';
 import {
   ensureConfigLoaded,
   getConfigVersion,
@@ -45,37 +46,17 @@ type RoutingEntry = {
 
 type UiConfigFile = {
   providers: Record<ProviderId, ProviderConfig[]>;
-} & Record<ModelCategory, CategoryConfig>;
+} & Record<ModelCategory, CategoryConfig> & {
+  text: UiTextCategoryConfig;
+};
 
 export type { ProviderConfig, CategoryConfig, RoutingEntry, UiConfigFile };
-
-function createEmptyCategoryConfig(): CategoryConfig {
-  return { routing: [], userConfig: null };
-}
 
 export function getDefaultUiConfig(): UiConfigFile {
   return {
     providers: {},
-    text: createEmptyCategoryConfig(),
+    text: buildUiTextCategory(null),
   };
-}
-
-function normalizeCategory(value: any): CategoryConfig {
-  const category: CategoryConfig = {
-    routing: Array.isArray(value?.routing) ? value.routing : [],
-    userConfig:
-      value?.userConfig && typeof value.userConfig === 'object'
-        ? value.userConfig
-        : null,
-  };
-  if (
-    value?.smartRouting &&
-    typeof value.smartRouting === 'object' &&
-    !Array.isArray(value.smartRouting)
-  ) {
-    (category as any).smartRouting = value.smartRouting;
-  }
-  return category;
 }
 
 export function normalizeUiConfig(gateway: any): UiConfigFile {
@@ -84,7 +65,7 @@ export function normalizeUiConfig(gateway: any): UiConfigFile {
       gateway?.providers && typeof gateway.providers === 'object'
         ? gateway.providers
         : {},
-    text: normalizeCategory(gateway?.text),
+    text: buildUiTextCategory(gateway?.text),
   };
 }
 
@@ -159,7 +140,8 @@ export async function clearGatewayConfig(
   const next = await mutateConfig((doc) => {
     const gateway = normalizeUiConfig(doc.gateway);
     if (category) {
-      gateway[category] = createEmptyCategoryConfig();
+      const activePlan = (gateway.text as any)?.activePlan;
+      gateway.text = buildUiTextCategory({ activePlan });
     } else {
       return { ...doc, gateway: getDefaultUiConfig() };
     }

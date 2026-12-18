@@ -2,6 +2,7 @@ import { Context, Hono } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
 
 import { isTruthy } from '../utils/auth';
+import { normalizeTextPlans } from '../admin/config/textPlans';
 import { withConfigStore } from '../storage';
 import { demoMockApp } from './mockUpstream';
 import { trackDemoEvent } from './analytics';
@@ -74,8 +75,9 @@ export function validateDemoUpstreams(gateway: any): string | null {
     }
   }
 
-  for (const category of ['text'] as const) {
-    const userConfig = gateway?.[category]?.userConfig;
+  const { plans } = normalizeTextPlans(gateway?.text);
+  for (const plan of Object.values(plans)) {
+    const userConfig = plan.userConfig;
     if (!userConfig || typeof userConfig !== 'object') continue;
     const targets = Array.isArray(userConfig.targets)
       ? userConfig.targets
