@@ -54,6 +54,16 @@ describe('admin config API', () => {
     expect(res.status).toBe(401);
   });
 
+  it('does not expose demo session endpoints outside demo mode', async () => {
+    // AdminAuthGate probes /admin/session to detect demo mode. In a normal
+    // deployment this must not look like an expired demo session, otherwise
+    // the UI skips the ADMIN_TOKEN login and tries to create a demo sandbox.
+    const res = await adminApp.request('/session', { headers: AUTH });
+    expect(res.status).toBe(404);
+    const body = (await res.json().catch(() => ({}))) as any;
+    expect(body.code).not.toBe('demo_session_required');
+  });
+
   it('allows same-origin admin writes (browser Origin header)', async () => {
     const res = await adminApp.request('/config', {
       method: 'PUT',
@@ -163,6 +173,157 @@ describe('admin config API', () => {
     });
     expect(res.status).toBe(400);
     expect((await json(res)).code).toBe('unsafe_provider_url');
+  });
+
+  it('preserves smartRouting config through saves and reads', async () => {
+    const smartRouting = {
+      enabled: true,
+      roles: {
+        design: {
+          provider: 'deepseek',
+          configId: 'cfg-1',
+          model: 'deepseek-reasoner',
+        },
+        implement: {
+          provider: 'deepseek',
+          configId: 'cfg-1',
+          model: 'deepseek-chat',
+        },
+      },
+      guidance: { lazyPlan: false, maxDesignCallsPerSession: 3 },
+      defaultMode: 'smart',
+    };
+    const gateway = {
+      providers: {
+        deepseek: [
+          {
+            id: 'cfg-1',
+            apiKey: 'sk-test',
+            baseUrl: 'https://api.deepseek.com/v1',
+            lastSyncedAt: '2026-01-01T00:00:00.000Z',
+          },
+        ],
+      },
+      text: {
+        routing: [
+          {
+            provider: 'deepseek',
+            model: 'deepseek-chat',
+            configId: 'cfg-1',
+            isPrimary: true,
+          },
+        ],
+        userConfig: null,
+        smartRouting,
+      },
+      image: { routing: [], userConfig: null },
+      video: { routing: [], userConfig: null },
+      audio: { routing: [], userConfig: null },
+      mcp: { routing: [], userConfig: null },
+    };
+
+    const put = await adminApp.request('/config', {
+      method: 'PUT',
+      headers: { ...AUTH, 'Content-Type': 'application/json' },
+      body: JSON.stringify(gateway),
+    });
+    expect(put.status).toBe(200);
+    const saved = await json(put);
+    expect(saved.config.text.smartRouting).toEqual(smartRouting);
+
+    const reload = await adminApp.request('/config', { headers: AUTH });
+    const reloaded = await json(reload);
+    expect(reloaded.config.text.smartRouting).toEqual(smartRouting);
+
+    // Invalid smart routing shape is rejected.
+    const invalid = await adminApp.request('/config', {
+      method: 'PUT',
+      headers: { ...AUTH, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...gateway,
+        text: {
+          ...gateway.text,
+          smartRouting: {
+            enabled: 'yes',
+          },
+        },
+      }),
+    });
+    expect(invalid.status).toBe(400);
+    expect((await json(invalid)).code).toBe('invalid_config');
+  });
+
+  it('accepts a list of fallback models per smart routing role', async () => {
+    const gateway = {
+      providers: {
+        deepseek: [
+          {
+            id: 'cfg-1',
+            apiKey: 'sk-test',
+            baseUrl: 'https://api.deepseek.com/v1',
+            lastSyncedAt: '2026-01-01T00:00:00.000Z',
+          },
+        ],
+      },
+      text: {
+        routing: [],
+        userConfig: null,
+        smartRouting: {
+          enabled: true,
+          roles: {
+            design: [
+              {
+                provider: 'deepseek',
+                configId: 'cfg-1',
+                model: 'deepseek-reasoner',
+              },
+              {
+                provider: 'deepseek',
+                configId: 'cfg-1',
+                model: 'deepseek-chat',
+              },
+            ],
+            implement: [
+              {
+                provider: 'deepseek',
+                configId: 'cfg-1',
+                model: 'deepseek-chat',
+              },
+            ],
+          },
+        },
+      },
+      image: { routing: [], userConfig: null },
+      video: { routing: [], userConfig: null },
+      audio: { routing: [], userConfig: null },
+      mcp: { routing: [], userConfig: null },
+    };
+
+    const put = await adminApp.request('/config', {
+      method: 'PUT',
+      headers: { ...AUTH, 'Content-Type': 'application/json' },
+      body: JSON.stringify(gateway),
+    });
+    expect(put.status).toBe(200);
+    const saved = await json(put);
+    expect(saved.config.text.smartRouting.roles.design).toHaveLength(2);
+    expect(saved.config.text.smartRouting.roles.implement).toHaveLength(1);
+
+    const emptyRole = await adminApp.request('/config', {
+      method: 'PUT',
+      headers: { ...AUTH, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...gateway,
+        text: {
+          ...gateway.text,
+          smartRouting: {
+            enabled: true,
+            roles: { design: [], implement: [] },
+          },
+        },
+      }),
+    });
+    expect(emptyRole.status).toBe(400);
   });
 
   it('round-trips export and import', async () => {

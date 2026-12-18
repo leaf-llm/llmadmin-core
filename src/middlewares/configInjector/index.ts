@@ -1,6 +1,6 @@
 import { Context } from 'hono';
 import { POWERED_BY } from '../../globals';
-import { loadUserConfig } from '../../admin/config/store';
+import { loadUiConfig } from '../../admin/config/store';
 import { ModelCategory } from '../../admin/types';
 
 const PATH_TO_CATEGORY: Record<string, ModelCategory> = {
@@ -21,18 +21,41 @@ const PATH_TO_CATEGORY: Record<string, ModelCategory> = {
 export const configInjector = async (c: Context, next: any) => {
   const configHeader = c.req.header(`x-${POWERED_BY}-config`);
   const providerHeader = c.req.header(`x-${POWERED_BY}-provider`);
-  if (!configHeader && !providerHeader) {
-    const path = c.req.path;
-    const category = PATH_TO_CATEGORY[path];
-    if (!category) {
-      return next();
+  const path = c.req.path;
+  const category = PATH_TO_CATEGORY[path];
+
+  if (category && !configHeader && !providerHeader) {
+    const uiConfig = await loadUiConfig();
+    const categoryConfig = uiConfig[category] as any;
+    const smartRouting = categoryConfig?.smartRouting;
+    const smartEnabled =
+      category === 'text' &&
+      smartRouting &&
+      typeof smartRouting === 'object' &&
+      smartRouting.enabled === true;
+
+    if (smartEnabled) {
+      c.set('smartRoutingEnabled', true);
     }
-    const userConfig = await loadUserConfig(category);
+
+    const userConfig = categoryConfig?.userConfig ?? null;
     if (userConfig) {
       c.req.raw.headers.set(
         `x-${POWERED_BY}-config`,
         JSON.stringify(userConfig)
       );
+    } else if (smartEnabled) {
+      // The smart router resolves target models itself. Inject a syntactically
+      // valid placeholder so requestValidator passes; the handler removes this
+      // path before any upstream call if smart routing does not apply.
+      c.req.raw.headers.set(
+        `x-${POWERED_BY}-config`,
+        JSON.stringify({
+          provider: 'openai',
+          api_key: 'llmadmin-smart-routing-placeholder',
+        })
+      );
+      c.set('smartRoutingPlaceholder', true);
     } else {
       return new Response(
         JSON.stringify({

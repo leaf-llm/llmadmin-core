@@ -5,6 +5,23 @@ import {
 } from './handlerUtils';
 import { ERROR_CODES, getErrorMessage } from '../i18n';
 import { Context } from 'hono';
+import { handleSmartRouting } from '../services/smartRouter';
+
+function noModelRoutingConfiguredResponse(): Response {
+  return new Response(
+    JSON.stringify({
+      status: 'failure',
+      message:
+        'No model routing configured. Please add a model route in the admin panel first.',
+    }),
+    {
+      status: 400,
+      headers: {
+        'content-type': 'application/json',
+      },
+    }
+  );
+}
 
 /**
  * Handles the '/messages' API request by selecting the appropriate provider(s) and making the request to them.
@@ -34,6 +51,16 @@ export async function messagesHandler(c: Context): Promise<Response> {
       throw new RouterError(
         '`messages` is required and must be a non-empty array of conversation turns.'
       );
+    }
+
+    const smartResponse = await handleSmartRouting(c, {
+      endpoint: 'messages',
+      request,
+      requestHeaders,
+    });
+    if (smartResponse) return smartResponse;
+    if (c.get('smartRoutingPlaceholder')) {
+      return noModelRoutingConfiguredResponse();
     }
 
     const camelCaseConfig = constructConfigFromRequestHeaders(requestHeaders);

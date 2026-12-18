@@ -896,6 +896,8 @@ adminApp.put('/plugins/:pluginId/presets/:presetId', async (c) => {
   return c.json(result);
 });
 
-registerDemoAdminRoutes(adminApp);
+if (isDemoMode()) {
+  registerDemoAdminRoutes(adminApp);
+}
 
 export { adminApp };

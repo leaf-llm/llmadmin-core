@@ -33,6 +33,7 @@ type ProviderConfig = {
 type CategoryConfig = {
   routing: RoutingEntry[];
   userConfig: Record<string, unknown> | null;
+  smartRouting?: Record<string, unknown>;
 };
 
 type RoutingEntry = {
@@ -64,13 +65,21 @@ export function getDefaultUiConfig(): UiConfigFile {
 }
 
 function normalizeCategory(value: any): CategoryConfig {
-  return {
+  const category: CategoryConfig = {
     routing: Array.isArray(value?.routing) ? value.routing : [],
     userConfig:
       value?.userConfig && typeof value.userConfig === 'object'
         ? value.userConfig
         : null,
   };
+  if (
+    value?.smartRouting &&
+    typeof value.smartRouting === 'object' &&
+    !Array.isArray(value.smartRouting)
+  ) {
+    (category as any).smartRouting = value.smartRouting;
+  }
+  return category;
 }
 
 export function normalizeUiConfig(gateway: any): UiConfigFile {
