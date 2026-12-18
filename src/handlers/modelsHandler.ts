@@ -3,6 +3,16 @@ import { HEADER_KEYS } from '../globals';
 import { env } from 'hono/adapter';
 import { loadUiConfig } from '../admin/config/store';
 
+function getSmartVirtualModelIds(uiConfig: any): string[] {
+  const smart = uiConfig?.text?.smartRouting;
+  if (!smart || typeof smart !== 'object' || smart.enabled !== true) {
+    return [];
+  }
+  const virtual = smart.virtualModels ?? {};
+  const smartId = virtual.smart || 'llmadmin-smart';
+  return [smartId];
+}
+
 /**
  * Handles the models request. Returns a list of models supported by the Ai gateway.
  * Allows filters in query params for the provider
@@ -64,6 +74,21 @@ export const modelsHandler = async (context: Context, next: Next) => {
         owned_by: 'llmadmin',
       });
     }
+    try {
+      const uiConfig = await loadUiConfig();
+      for (const id of getSmartVirtualModelIds(uiConfig).reverse()) {
+        if (!body.data.some((m: any) => m.id === id)) {
+          body.data.unshift({
+            id,
+            object: 'model',
+            created: Math.floor(Date.now() / 1000),
+            owned_by: 'llmadmin',
+          });
+        }
+      }
+    } catch {
+      // Admin config is unavailable; model listing still succeeds.
+    }
   }
 
   return new Response(JSON.stringify(body), {
@@ -95,6 +120,18 @@ export const localModelsHandler = async (context: Context) => {
       },
     ];
     seen.add('llmadmin');
+
+    for (const id of getSmartVirtualModelIds(uiConfig)) {
+      if (!seen.has(id)) {
+        seen.add(id);
+        models.push({
+          id,
+          object: 'model',
+          created: Math.floor(Date.now() / 1000),
+          owned_by: 'llmadmin',
+        });
+      }
+    }
 
     for (const category of ['text', 'image', 'audio', 'video'] as const) {
       const cfg = uiConfig[category];

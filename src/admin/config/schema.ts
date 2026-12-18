@@ -32,10 +32,102 @@ const userConfigSchema = z
     { message: 'userConfig must be an object or null' }
   );
 
+const smartRoutingModelRefSchema = z
+  .object({
+    provider: z.string().min(1).max(200),
+    configId: z.string().max(200).optional(),
+    model: z.string().min(1).max(500),
+  })
+  .passthrough();
+
+const smartRoutingRoleSchema = z.union([
+  smartRoutingModelRefSchema,
+  z.array(smartRoutingModelRefSchema).min(1).max(50),
+]);
+
+const smartRoutingSchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    roles: z
+      .object({
+        design: smartRoutingRoleSchema.optional(),
+        implement: smartRoutingRoleSchema.optional(),
+        classifier: smartRoutingRoleSchema.optional(),
+      })
+      .passthrough()
+      .optional(),
+    virtualModels: z
+      .object({
+        smart: z.string().min(1).max(200).optional(),
+      })
+      .passthrough()
+      .optional(),
+    defaultMode: z.enum(['legacy', 'smart']).optional(),
+    guidance: z
+      .object({
+        injectPlan: z.boolean().optional(),
+        lazyPlan: z.boolean().optional(),
+        maxPlanTokens: z.number().int().positive().max(100_000).optional(),
+        maxDesignCallsPerSession: z
+          .number()
+          .int()
+          .nonnegative()
+          .max(1_000)
+          .optional(),
+        maxDesignCallsPerRequest: z
+          .number()
+          .int()
+          .nonnegative()
+          .max(50)
+          .optional(),
+        escalateAfterFailures: z
+          .number()
+          .int()
+          .positive()
+          .max(1_000)
+          .optional(),
+        failurePatterns: z.array(z.string().max(500)).max(100).optional(),
+      })
+      .passthrough()
+      .optional(),
+    session: z
+      .object({
+        ttlSeconds: z
+          .number()
+          .int()
+          .positive()
+          .max(7 * 24 * 60 * 60)
+          .optional(),
+        maxSessions: z.number().int().positive().max(100_000).optional(),
+        idHeaders: z.array(z.string().max(100)).max(20).optional(),
+      })
+      .passthrough()
+      .optional(),
+    budget: z
+      .object({
+        maxCostUSDPerSession: z.number().nonnegative().optional(),
+      })
+      .passthrough()
+      .optional(),
+    modelPricing: z
+      .record(
+        z.string(),
+        z
+          .object({
+            inputPer1M: z.number().nonnegative().optional(),
+            outputPer1M: z.number().nonnegative().optional(),
+          })
+          .passthrough()
+      )
+      .optional(),
+  })
+  .passthrough();
+
 const categorySchema = z
   .object({
     routing: z.array(routingEntrySchema).max(2_000).default([]),
     userConfig: userConfigSchema.optional(),
+    smartRouting: smartRoutingSchema.optional(),
   })
   .passthrough();
 
