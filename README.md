@@ -122,7 +122,9 @@ node build/start-server.js
   are useful for tests and read-only demos.
 - `USAGE_STORE=postgres` persists daily usage aggregates in
   `llmadmin_usage_daily`; `file` keeps the legacy `metrics.json` behaviour.
-- `ADMIN_TOKEN` protects `/admin/*` and `/log/stream`.
+- `ADMIN_TOKEN` protects `/admin/*` and `/log/stream`. It can be changed from the
+  UI settings page, which stores the new token in `settings.admin_token` and
+  takes precedence over the environment variable.
 - `GATEWAY_API_KEY` protects `/v1/*`; clients send
   `Authorization: Bearer <key>` or `x-api-key`.
 - Tables are created automatically on first boot.
@@ -134,8 +136,8 @@ Endpoints added for the web UI:
 | GET | `/admin/config` | gateway + unified config, version/ETag |
 | PUT | `/admin/config` | save gateway or unified document; optional `If-Match` |
 | DELETE | `/admin/config?category=` | clear one category, or the whole gateway block |
-| GET | `/admin/config/export` | full config (or `?redact=true`) |
-| POST | `/admin/config/import` | validate and replace the config |
+| GET | `/admin/admin-token` | current admin_token status (masked, not plaintext) |
+| PUT | `/admin/admin-token` | update the stored admin_token |
 
 `GET /admin/health` is unauthenticated (liveness); `GET /admin/ready` checks the
 config store and returns 503 when PostgreSQL is unavailable.

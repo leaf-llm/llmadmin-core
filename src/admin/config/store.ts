@@ -107,11 +107,7 @@ export async function saveUiConfig(
   return normalizeUiConfig(next.doc.gateway);
 }
 
-/**
- * Persist a complete unified document (settings + gateway + server). Used by
- * the Settings raw editor and by config import. Unknown top-level keys already
- * in storage are preserved unless the caller replaces the whole document.
- */
+/** Persist a complete unified document (settings + gateway + server). */
 export async function saveUnifiedConfig(
   unified: UnifiedConfig,
   expectedVersion?: string
@@ -123,14 +119,6 @@ export async function saveUnifiedConfig(
     }),
     expectedVersion
   );
-  return { version: next.version };
-}
-
-export async function replaceUnifiedConfig(
-  unified: UnifiedConfig,
-  expectedVersion?: string
-): Promise<{ version: string }> {
-  const next = await mutateConfig(() => unified, expectedVersion);
   return { version: next.version };
 }
 

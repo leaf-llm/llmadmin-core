@@ -425,21 +425,73 @@ describe('admin config API', () => {
     expect(emptyRole.status).toBe(400);
   });
 
-  it('round-trips export and import', async () => {
+  it('removes config import/export endpoints', async () => {
     const exported = await adminApp.request('/config/export', {
       headers: AUTH,
     });
-    expect(exported.status).toBe(200);
-    const config = (await json(exported)).config;
-    expect(config.gateway).toBeTruthy();
-
+    expect(exported.status).toBe(404);
     const imported = await adminApp.request('/config/import', {
       method: 'POST',
       headers: { ...AUTH, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ config }),
+      body: JSON.stringify({}),
     });
-    expect(imported.status).toBe(200);
-    expect((await json(imported)).ok).toBe(true);
+    expect(imported.status).toBe(404);
+    const exportedFile = await adminApp.request('/config/export-file', {
+      method: 'POST',
+      headers: { ...AUTH, 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    expect(exportedFile.status).toBe(404);
+  });
+
+  it('reports the effective admin token source', async () => {
+    const res = await adminApp.request('/admin-token', {
+      headers: AUTH,
+    });
+    expect(res.status).toBe(200);
+    const body = await json(res);
+    expect(body.configured).toBe(true);
+    expect(body.source).toBe('env');
+    expect(body.masked).toBe('test***oken');
+  });
+
+  it('updates admin_token and authenticates with the new token', async () => {
+    const put = await adminApp.request('/admin-token', {
+      method: 'PUT',
+      headers: { ...AUTH, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: 'new-admin-token' }),
+    });
+    expect(put.status).toBe(200);
+    const saved = await json(put);
+    expect(saved.ok).toBe(true);
+    expect(saved.source).toBe('config');
+    expect(saved.masked).toBe('new-***oken');
+
+    const oldToken = await adminApp.request('/config', { headers: AUTH });
+    expect(oldToken.status).toBe(401);
+
+    const freshHeaders = { Authorization: 'Bearer new-admin-token' };
+    const reload = await adminApp.request('/config', { headers: freshHeaders });
+    expect(reload.status).toBe(200);
+    const reloaded = await json(reload);
+    expect(reloaded.unified.settings.admin_token).toBeUndefined();
+
+    const info = await adminApp.request('/admin-token', {
+      headers: freshHeaders,
+    });
+    const infoBody = await json(info);
+    expect(infoBody.source).toBe('config');
+    expect(infoBody.masked).toBe('new-***oken');
+  });
+
+  it('rejects an empty admin_token', async () => {
+    const res = await adminApp.request('/admin-token', {
+      method: 'PUT',
+      headers: { ...AUTH, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: '   ' }),
+    });
+    expect(res.status).toBe(400);
+    expect((await json(res)).code).toBe('invalid_admin_token');
   });
 
   it('maps a stale If-Match to 409', async () => {

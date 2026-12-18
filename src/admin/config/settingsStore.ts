@@ -12,6 +12,8 @@ export type Settings = {
   /** Which presets the user has toggled on, per plugin. Persisted across
    *  plugin disable/enable cycles so presets come back automatically. */
   presets_enabled?: Record<string, string[]>;
+  /** Admin UI token persisted from the settings page. */
+  admin_token?: string;
 };
 
 function getDefaultSettings(): Settings {
@@ -53,6 +55,10 @@ export async function loadSettings(): Promise<Settings> {
       settings.presets_enabled && typeof settings.presets_enabled === 'object'
         ? (settings.presets_enabled as Record<string, string[]>)
         : {},
+    ...(typeof (settings as any).admin_token === 'string' &&
+    (settings as any).admin_token.trim()
+      ? { admin_token: (settings as any).admin_token.trim() }
+      : {}),
   };
 }
 
