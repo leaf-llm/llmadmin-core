@@ -12,6 +12,7 @@ jest.mock('../../plugins', () => ({
 }));
 
 import { adminApp } from './routes';
+import { resolveGatewayKeyList } from './config/gatewayKey';
 import { resetConfigStore } from '../storage';
 import { MemoryConfigStore } from '../storage/adapters/memoryConfigStore';
 
@@ -512,6 +513,66 @@ describe('admin config API', () => {
       });
       expect(invalid.status).toBe(400);
       expect((await json(invalid)).code).toBe('invalid_port');
+    }
+  });
+
+  it('skips admin auth on desktop even when a token is stored', async () => {
+    const storeToken = await adminApp.request('/admin-token', {
+      method: 'PUT',
+      headers: { ...AUTH, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: 'desktop-hidden-token' }),
+    });
+    expect(storeToken.status).toBe(200);
+
+    process.argv.push('--desktop');
+    try {
+      const config = await adminApp.request('/config');
+      expect(config.status).toBe(200);
+      const health = await json(
+        await adminApp.request('/health')
+      );
+      expect(health.authRequired).toBe(false);
+      expect(health.setupRequired).toBe(false);
+    } finally {
+      const idx = process.argv.lastIndexOf('--desktop');
+      if (idx >= 0) process.argv.splice(idx, 1);
+    }
+  });
+
+  it('reads and updates the gateway api key setting', async () => {
+    const previous = process.env.GATEWAY_API_KEY;
+    process.env.GATEWAY_API_KEY = 'env-gateway-key';
+    try {
+      const initial = await adminApp.request('/gateway-key', {
+        headers: AUTH,
+      });
+      expect(initial.status).toBe(200);
+      const initialBody = await json(initial);
+      expect(initialBody.configured).toBe(true);
+      expect(initialBody.source).toBe('env');
+      expect(initialBody.token).toBe('env-gateway-key');
+
+      const put = await adminApp.request('/gateway-key', {
+        method: 'PUT',
+        headers: { ...AUTH, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: 'new-gateway-key' }),
+      });
+      expect(put.status).toBe(200);
+      const saved = await json(put);
+      expect(saved.source).toBe('config');
+      expect(saved.token).toBe('new-gateway-key');
+      expect(await resolveGatewayKeyList()).toEqual(['new-gateway-key']);
+
+      const empty = await adminApp.request('/gateway-key', {
+        method: 'PUT',
+        headers: { ...AUTH, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: '   ' }),
+      });
+      expect(empty.status).toBe(400);
+      expect((await json(empty)).code).toBe('invalid_gateway_key');
+    } finally {
+      if (previous === undefined) delete process.env.GATEWAY_API_KEY;
+      else process.env.GATEWAY_API_KEY = previous;
     }
   });
 

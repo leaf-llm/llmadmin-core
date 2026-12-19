@@ -105,7 +105,7 @@ curl http://localhost:8700/admin/health
 
 配置文件（`conf.json`，已被 gitignore）有三个顶层块：
 
-- **`settings`** —— plugin 启用、缓存开关、旧版 integrations 列表，以及可选的 `admin_token`（可在设置页修改，优先于 `ADMIN_TOKEN` 环境变量）。
+- **`settings`** —— plugin 启用、缓存开关、旧版 integrations 列表，以及可选的 `admin_token` / `gateway_api_key`（可在设置页修改，分别优先于 `ADMIN_TOKEN` / `GATEWAY_API_KEY` 环境变量）。
 - **`gateway.providers`** —— 每个 provider 的配置条目：`id`、`apiKey`、`baseUrl`、可选的 `baseUrlAnthropic`（用于在自定义 host 上提供 Anthropic 协议的 provider）、`lastSyncedAt`、自由格式的 `remark`。
 - **`gateway.text.activePlan`** —— 当前生效的方案编号（`1`、`2` 或 `3`，默认 `1`）。
 - **`gateway.text.plans.<id>.routing`** —— 该方案的文本生成路由表。每一行固定一个 `(provider, model, configId)` 三元组，并标记它是否是主用。

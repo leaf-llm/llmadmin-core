@@ -168,6 +168,7 @@ export const settingsSchema = z
     default_hooks: z.array(z.any()).optional(),
     presets_enabled: z.record(z.any()).optional(),
     admin_token: z.string().max(500).optional(),
+    gateway_api_key: z.string().max(1000).optional(),
   })
   .passthrough();
 

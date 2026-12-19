@@ -126,7 +126,9 @@ node build/start-server.js
   UI settings page, which stores the new token in `settings.admin_token` and
   takes precedence over the environment variable.
 - `GATEWAY_API_KEY` protects `/v1/*`; clients send
-  `Authorization: Bearer <key>` or `x-api-key`.
+  `Authorization: Bearer <key>` or `x-api-key`. It can also be changed from the
+  UI settings page (`settings.gateway_api_key`), which overrides the environment
+  variable.
 - Tables are created automatically on first boot.
 
 Endpoints added for the web UI:
@@ -138,6 +140,8 @@ Endpoints added for the web UI:
 | DELETE | `/admin/config?category=` | clear one category, or the whole gateway block |
 | GET | `/admin/admin-token` | current admin_token value, masked form, and source |
 | PUT | `/admin/admin-token` | update the stored admin_token |
+| GET | `/admin/gateway-key` | current gateway_api_key value, masked form, and source |
+| PUT | `/admin/gateway-key` | update the stored gateway_api_key |
 | GET | `/admin/server` | configured server port and override status |
 | PUT | `/admin/server` | update `server.port` (takes effect on restart) |
 
@@ -148,7 +152,7 @@ config store and returns 503 when PostgreSQL is unavailable.
 
 The config file (`conf.json`, gitignored) has three top-level blocks:
 
-- **`settings`** — plugin enablement, cache toggle, legacy integrations list, and optional `admin_token` (set from the UI Settings page; overrides the `ADMIN_TOKEN` environment variable).
+- **`settings`** — plugin enablement, cache toggle, legacy integrations list, and optional `admin_token` / `gateway_api_key` (set from the UI Settings page; override the corresponding environment variables).
 - **`gateway.providers`** — per-provider config entries: `id`, `apiKey`, `baseUrl`, optional `baseUrlAnthropic` (for providers that speak the Anthropic protocol on a custom host), `lastSyncedAt`, free-form `remark`.
 - **`gateway.text.activePlan`** — active routing plan id (`1`, `2`, or `3`; defaults to `1`).
 - **`gateway.text.plans.<id>.routing`** — routing table for that plan. Each row pins a `(provider, model, configId)` triple and marks whether it is a primary.

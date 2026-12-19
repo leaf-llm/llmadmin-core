@@ -14,6 +14,7 @@ import {
 } from './config/store';
 import {
   getAdminTokenInfo,
+  isDesktopRuntime,
   resolveAdminToken,
   saveStoredAdminToken,
 } from './config/adminToken';
@@ -23,6 +24,11 @@ import {
   loadServerPort,
   saveServerPort,
 } from './config/serverSettings';
+import {
+  getGatewayKeyInfo,
+  resolveGatewayKeyList,
+  saveStoredGatewayKey,
+} from './config/gatewayKey';
 import {
   formatZodError,
   parseGateway,
@@ -164,6 +170,9 @@ async function adminAuth(c: any, next: any) {
     );
   }
 
+  // Desktop opens a trusted local gateway; never lock it behind admin_token.
+  if (isDesktopRuntime()) return next();
+
   const expected = await resolveAdminToken(c);
   if (!expected) {
     if (isProduction() && !isAdminAuthDisabled()) {
@@ -199,12 +208,15 @@ adminApp.get('/health', async (c) => {
   // even when the gateway is healthy.
   applyAdminCors(c);
   const adminToken = await resolveAdminToken(c);
-  const gatewayKeys = parseTokenList(process.env.GATEWAY_API_KEY);
+  const gatewayKeys = await resolveGatewayKeyList(c);
   return c.json({
     ok: true,
     authRequired: Boolean(adminToken),
     setupRequired:
-      isProduction() && !adminToken && !isAdminAuthDisabled(),
+      isProduction() &&
+      !adminToken &&
+      !isAdminAuthDisabled() &&
+      !isDesktopRuntime(),
     gatewayAuthRequired: gatewayKeys.length > 0 || isProduction(),
     storage: (() => {
       try {
@@ -301,6 +313,52 @@ adminApp.put('/admin-token', async (c) => {
   }
 
   const info = await getAdminTokenInfo(c);
+  return c.json({ ok: true, ...info, version: getConfigVersion() });
+});
+
+// ---------------------------------------------------------------------------
+// Gateway API key setting
+// ---------------------------------------------------------------------------
+
+adminApp.get('/gateway-key', async (c) => {
+  const info = await getGatewayKeyInfo(c);
+  return c.json({ ok: true, ...info });
+});
+
+const SetGatewayKeySchema = z.object({
+  token: z.string().trim().min(1).max(1000),
+});
+
+adminApp.put('/gateway-key', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = SetGatewayKeySchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json(
+      {
+        ok: false,
+        code: 'invalid_gateway_key',
+        message: 'gateway_api_key must be a non-empty string (max 1000 chars)',
+      },
+      400
+    );
+  }
+
+  try {
+    await saveStoredGatewayKey(parsed.data.token, getExpectedVersion(c));
+  } catch (e: any) {
+    if (e instanceof ConfigConflictError) {
+      return c.json(
+        { ok: false, code: 'config_conflict', message: e.message },
+        409
+      );
+    }
+    if (e instanceof ConfigReadOnlyError) {
+      return c.json({ ok: false, code: 'read_only', message: e.message }, 403);
+    }
+    throw e;
+  }
+
+  const info = await getGatewayKeyInfo(c);
   return c.json({ ok: true, ...info, version: getConfigVersion() });
 });
 
