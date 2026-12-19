@@ -75,6 +75,18 @@ describe('admin config API', () => {
       body: JSON.stringify({
         providers: {},
         text: { routing: [], userConfig: null },
+      }),
+    });
+    expect(res.status).toBe(200);
+  });
+
+  it('drops legacy non-text modality sections on save', async () => {
+    const res = await adminApp.request('/config', {
+      method: 'PUT',
+      headers: { ...AUTH, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        providers: {},
+        text: { routing: [], userConfig: null },
         image: { routing: [], userConfig: null },
         video: { routing: [], userConfig: null },
         audio: { routing: [], userConfig: null },
@@ -82,6 +94,109 @@ describe('admin config API', () => {
       }),
     });
     expect(res.status).toBe(200);
+    const body = await json(res);
+    expect(body.config).toEqual({
+      providers: {},
+      text: {
+        routing: [],
+        userConfig: null,
+        activePlan: '1',
+        plans: {
+          '1': { routing: [], userConfig: null },
+          '2': { routing: [], userConfig: null },
+          '3': { routing: [], userConfig: null },
+        },
+      },
+    });
+    expect(body.unified.gateway).not.toHaveProperty('image');
+    expect(body.unified.gateway).not.toHaveProperty('video');
+    expect(body.unified.gateway).not.toHaveProperty('audio');
+    expect(body.unified.gateway).not.toHaveProperty('mcp');
+  });
+
+  it('round-trips multiple text routing plans and the active plan', async () => {
+    const gateway = {
+      providers: {
+        deepseek: [
+          {
+            id: 'cfg-1',
+            apiKey: 'sk-test',
+            baseUrl: 'https://api.deepseek.com/v1',
+            lastSyncedAt: '2026-01-01T00:00:00.000Z',
+          },
+        ],
+      },
+      text: {
+        activePlan: '2',
+        plans: {
+          '1': {
+            routing: [
+              {
+                provider: 'deepseek',
+                model: 'plan-one-model',
+                configId: 'cfg-1',
+                isPrimary: true,
+              },
+            ],
+            userConfig: null,
+          },
+          '2': {
+            routing: [
+              {
+                provider: 'deepseek',
+                model: 'plan-two-model',
+                configId: 'cfg-1',
+                isPrimary: true,
+              },
+            ],
+            userConfig: null,
+            smartRouting: {
+              enabled: true,
+              roles: {
+                design: {
+                  provider: 'deepseek',
+                  configId: 'cfg-1',
+                  model: 'plan-two-model',
+                },
+                implement: {
+                  provider: 'deepseek',
+                  configId: 'cfg-1',
+                  model: 'plan-two-model',
+                },
+              },
+            },
+          },
+          '3': { routing: [], userConfig: null },
+        },
+      },
+    };
+
+    const put = await adminApp.request('/config', {
+      method: 'PUT',
+      headers: { ...AUTH, 'Content-Type': 'application/json' },
+      body: JSON.stringify(gateway),
+    });
+    expect(put.status).toBe(200);
+    const saved = await json(put);
+    expect(saved.config.text.activePlan).toBe('2');
+    expect(saved.config.text.routing[0].model).toBe('plan-two-model');
+    expect(saved.config.text.plans['1'].routing[0].model).toBe(
+      'plan-one-model'
+    );
+    expect(saved.config.text.plans['2'].smartRouting.enabled).toBe(true);
+    expect(saved.config.text.plans['3'].routing).toEqual([]);
+
+    const reload = await json(
+      await adminApp.request('/config', { headers: AUTH })
+    );
+    expect(reload.config.text.activePlan).toBe('2');
+    expect(reload.config.text.plans['1'].routing[0].model).toBe(
+      'plan-one-model'
+    );
+    expect(reload.config.text.plans['2'].routing[0].model).toBe(
+      'plan-two-model'
+    );
+    expect(reload.config.text.plans['2'].smartRouting.enabled).toBe(true);
   });
 
   it('fails closed in production when ADMIN_TOKEN is missing', async () => {
@@ -128,10 +243,6 @@ describe('admin config API', () => {
         ],
         userConfig: null,
       },
-      image: { routing: [], userConfig: null },
-      video: { routing: [], userConfig: null },
-      audio: { routing: [], userConfig: null },
-      mcp: { routing: [], userConfig: null },
     };
 
     const put = await adminApp.request('/config', {
@@ -165,10 +276,6 @@ describe('admin config API', () => {
           ],
         },
         text: { routing: [], userConfig: null },
-        image: { routing: [], userConfig: null },
-        video: { routing: [], userConfig: null },
-        audio: { routing: [], userConfig: null },
-        mcp: { routing: [], userConfig: null },
       }),
     });
     expect(res.status).toBe(400);
@@ -216,10 +323,6 @@ describe('admin config API', () => {
         userConfig: null,
         smartRouting,
       },
-      image: { routing: [], userConfig: null },
-      video: { routing: [], userConfig: null },
-      audio: { routing: [], userConfig: null },
-      mcp: { routing: [], userConfig: null },
     };
 
     const put = await adminApp.request('/config', {
@@ -293,10 +396,6 @@ describe('admin config API', () => {
           },
         },
       },
-      image: { routing: [], userConfig: null },
-      video: { routing: [], userConfig: null },
-      audio: { routing: [], userConfig: null },
-      mcp: { routing: [], userConfig: null },
     };
 
     const put = await adminApp.request('/config', {
@@ -326,21 +425,104 @@ describe('admin config API', () => {
     expect(emptyRole.status).toBe(400);
   });
 
-  it('round-trips export and import', async () => {
+  it('removes config import/export endpoints', async () => {
     const exported = await adminApp.request('/config/export', {
       headers: AUTH,
     });
-    expect(exported.status).toBe(200);
-    const config = (await json(exported)).config;
-    expect(config.gateway).toBeTruthy();
-
+    expect(exported.status).toBe(404);
     const imported = await adminApp.request('/config/import', {
       method: 'POST',
       headers: { ...AUTH, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ config }),
+      body: JSON.stringify({}),
     });
-    expect(imported.status).toBe(200);
-    expect((await json(imported)).ok).toBe(true);
+    expect(imported.status).toBe(404);
+    const exportedFile = await adminApp.request('/config/export-file', {
+      method: 'POST',
+      headers: { ...AUTH, 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    expect(exportedFile.status).toBe(404);
+  });
+
+  it('reports the effective admin token source', async () => {
+    const res = await adminApp.request('/admin-token', {
+      headers: AUTH,
+    });
+    expect(res.status).toBe(200);
+    const body = await json(res);
+    expect(body.configured).toBe(true);
+    expect(body.source).toBe('env');
+    expect(body.masked).toBe('test***oken');
+    expect(body.token).toBe('test-admin-token');
+  });
+
+  it('updates admin_token and authenticates with the new token', async () => {
+    const put = await adminApp.request('/admin-token', {
+      method: 'PUT',
+      headers: { ...AUTH, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: 'new-admin-token' }),
+    });
+    expect(put.status).toBe(200);
+    const saved = await json(put);
+    expect(saved.ok).toBe(true);
+    expect(saved.source).toBe('config');
+    expect(saved.masked).toBe('new-***oken');
+    expect(saved.token).toBe('new-admin-token');
+
+    const oldToken = await adminApp.request('/config', { headers: AUTH });
+    expect(oldToken.status).toBe(401);
+
+    const freshHeaders = { Authorization: 'Bearer new-admin-token' };
+    const reload = await adminApp.request('/config', { headers: freshHeaders });
+    expect(reload.status).toBe(200);
+    const reloaded = await json(reload);
+    expect(reloaded.unified.settings.admin_token).toBeUndefined();
+
+    const info = await adminApp.request('/admin-token', {
+      headers: freshHeaders,
+    });
+    const infoBody = await json(info);
+    expect(infoBody.source).toBe('config');
+    expect(infoBody.masked).toBe('new-***oken');
+  });
+
+  it('reads and updates the server port setting', async () => {
+    const initial = await adminApp.request('/server', { headers: AUTH });
+    expect(initial.status).toBe(200);
+    expect((await json(initial)).port).toBe(8700);
+
+    const put = await adminApp.request('/server', {
+      method: 'PUT',
+      headers: { ...AUTH, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ port: 8787 }),
+    });
+    expect(put.status).toBe(200);
+    const saved = await json(put);
+    expect(saved.port).toBe(8787);
+    expect(saved.restartRequired).toBe(true);
+
+    const reload = await adminApp.request('/server', { headers: AUTH });
+    expect((await json(reload)).port).toBe(8787);
+
+    for (const invalidPort of [0, 70000, 'abc', 1.5]) {
+      const invalid = await adminApp.request('/server', {
+        method: 'PUT',
+        headers: { ...AUTH, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ port: invalidPort }),
+      });
+      expect(invalid.status).toBe(400);
+      expect((await json(invalid)).code).toBe('invalid_port');
+    }
+  });
+
+  it('rejects an empty admin_token', async () => {
+    const res = await adminApp.request('/admin-token', {
+      method: 'PUT',
+      headers: { ...AUTH, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: '   ' }),
+    });
+    expect(res.status).toBe(400);
+    expect((await json(res)).code).toBe('invalid_admin_token');
   });
 
   it('maps a stale If-Match to 409', async () => {
@@ -357,10 +539,6 @@ describe('admin config API', () => {
       body: JSON.stringify({
         providers: {},
         text: { routing: [], userConfig: null },
-        image: { routing: [], userConfig: null },
-        video: { routing: [], userConfig: null },
-        audio: { routing: [], userConfig: null },
-        mcp: { routing: [], userConfig: null },
       }),
     });
     expect(put.status).toBe(200);
@@ -375,10 +553,6 @@ describe('admin config API', () => {
       body: JSON.stringify({
         providers: {},
         text: { routing: [], userConfig: null },
-        image: { routing: [], userConfig: null },
-        video: { routing: [], userConfig: null },
-        audio: { routing: [], userConfig: null },
-        mcp: { routing: [], userConfig: null },
       }),
     });
     expect(stale.status).toBe(409);

@@ -133,19 +133,16 @@ export const localModelsHandler = async (context: Context) => {
       }
     }
 
-    for (const category of ['text', 'image', 'audio', 'video'] as const) {
-      const cfg = uiConfig[category];
-      if (!cfg?.routing) continue;
-      for (const entry of cfg.routing) {
-        if (!seen.has(entry.model)) {
-          seen.add(entry.model);
-          models.push({
-            id: entry.model,
-            object: 'model',
-            created: Math.floor(Date.now() / 1000),
-            owned_by: entry.provider,
-          });
-        }
+    const routing = uiConfig.text?.routing ?? [];
+    for (const entry of routing) {
+      if (!seen.has(entry.model)) {
+        seen.add(entry.model);
+        models.push({
+          id: entry.model,
+          object: 'model',
+          created: Math.floor(Date.now() / 1000),
+          owned_by: entry.provider,
+        });
       }
     }
 

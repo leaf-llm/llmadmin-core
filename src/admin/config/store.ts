@@ -1,4 +1,5 @@
 import { ModelCategory, ProviderId } from '../types';
+import { buildUiTextCategory, type UiTextCategoryConfig } from './textPlans';
 import {
   ensureConfigLoaded,
   getConfigVersion,
@@ -45,57 +46,26 @@ type RoutingEntry = {
 
 type UiConfigFile = {
   providers: Record<ProviderId, ProviderConfig[]>;
-} & Record<ModelCategory, CategoryConfig>;
+} & Record<ModelCategory, CategoryConfig> & {
+  text: UiTextCategoryConfig;
+};
 
 export type { ProviderConfig, CategoryConfig, RoutingEntry, UiConfigFile };
-
-function createEmptyCategoryConfig(): CategoryConfig {
-  return { routing: [], userConfig: null };
-}
 
 export function getDefaultUiConfig(): UiConfigFile {
   return {
     providers: {},
-    text: createEmptyCategoryConfig(),
-    image: createEmptyCategoryConfig(),
-    video: createEmptyCategoryConfig(),
-    audio: createEmptyCategoryConfig(),
-    mcp: createEmptyCategoryConfig(),
+    text: buildUiTextCategory(null),
   };
-}
-
-function normalizeCategory(value: any): CategoryConfig {
-  const category: CategoryConfig = {
-    routing: Array.isArray(value?.routing) ? value.routing : [],
-    userConfig:
-      value?.userConfig && typeof value.userConfig === 'object'
-        ? value.userConfig
-        : null,
-  };
-  if (
-    value?.smartRouting &&
-    typeof value.smartRouting === 'object' &&
-    !Array.isArray(value.smartRouting)
-  ) {
-    (category as any).smartRouting = value.smartRouting;
-  }
-  return category;
 }
 
 export function normalizeUiConfig(gateway: any): UiConfigFile {
-  const defaults = getDefaultUiConfig();
   return {
-    ...defaults,
-    ...(gateway && typeof gateway === 'object' ? gateway : {}),
     providers:
       gateway?.providers && typeof gateway.providers === 'object'
         ? gateway.providers
         : {},
-    text: normalizeCategory(gateway?.text),
-    image: normalizeCategory(gateway?.image),
-    video: normalizeCategory(gateway?.video),
-    audio: normalizeCategory(gateway?.audio),
-    mcp: normalizeCategory(gateway?.mcp),
+    text: buildUiTextCategory(gateway?.text),
   };
 }
 
@@ -137,11 +107,7 @@ export async function saveUiConfig(
   return normalizeUiConfig(next.doc.gateway);
 }
 
-/**
- * Persist a complete unified document (settings + gateway + server). Used by
- * the Settings raw editor and by config import. Unknown top-level keys already
- * in storage are preserved unless the caller replaces the whole document.
- */
+/** Persist a complete unified document (settings + gateway + server). */
 export async function saveUnifiedConfig(
   unified: UnifiedConfig,
   expectedVersion?: string
@@ -156,21 +122,14 @@ export async function saveUnifiedConfig(
   return { version: next.version };
 }
 
-export async function replaceUnifiedConfig(
-  unified: UnifiedConfig,
-  expectedVersion?: string
-): Promise<{ version: string }> {
-  const next = await mutateConfig(() => unified, expectedVersion);
-  return { version: next.version };
-}
-
 export async function clearGatewayConfig(
   category?: ModelCategory
 ): Promise<UiConfigFile> {
   const next = await mutateConfig((doc) => {
     const gateway = normalizeUiConfig(doc.gateway);
     if (category) {
-      gateway[category] = createEmptyCategoryConfig();
+      const activePlan = (gateway.text as any)?.activePlan;
+      gateway.text = buildUiTextCategory({ activePlan });
     } else {
       return { ...doc, gateway: getDefaultUiConfig() };
     }

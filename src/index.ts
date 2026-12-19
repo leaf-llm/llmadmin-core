@@ -25,7 +25,6 @@ import { chatCompletionsHandler } from './handlers/chatCompletionsHandler';
 import { completionsHandler } from './handlers/completionsHandler';
 import { embeddingsHandler } from './handlers/embeddingsHandler';
 import { logHandler } from './middlewares/log';
-import { imageGenerationsHandler } from './handlers/imageGenerationsHandler';
 import { createSpeechHandler } from './handlers/createSpeechHandler';
 import { createTranscriptionHandler } from './handlers/createTranscriptionHandler';
 import { createTranslationHandler } from './handlers/createTranslationHandler';
@@ -35,7 +34,6 @@ import filesHandler from './handlers/filesHandler';
 import batchesHandler from './handlers/batchesHandler';
 import finetuneHandler from './handlers/finetuneHandler';
 import { messagesHandler } from './handlers/messagesHandler';
-import { imageEditsHandler } from './handlers/imageEditsHandler';
 import { messagesCountTokensHandler } from './handlers/messagesCountTokensHandler';
 import modelResponsesHandler from './handlers/modelResponsesHandler';
 import { adminApp } from './admin/routes';
@@ -340,18 +338,6 @@ app.post('/v1/completions', requestValidator, completionsHandler);
  * Handles requests by passing them to the embeddingsHandler.
  */
 app.post('/v1/embeddings', requestValidator, embeddingsHandler);
-
-/**
- * POST route for '/v1/images/generations'.
- * Handles requests by passing them to the imageGenerations handler.
- */
-app.post('/v1/images/generations', requestValidator, imageGenerationsHandler);
-
-/**
- * POST route for '/v1/images/edits'.
- * Handles requests by passing them to the imageGenerations handler.
- */
-app.post('/v1/images/edits', requestValidator, imageEditsHandler);
 
 // Temporarily disabled endpoints — remove this middleware to re-enable
 const DISABLED_PATH_PREFIXES = ['/v1/audio/', '/v1/video/', '/v1/fine_tuning/'];

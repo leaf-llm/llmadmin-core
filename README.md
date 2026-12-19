@@ -3,7 +3,7 @@
 > OpenAI- and Anthropic-compatible LLM gateway, self-hosted, with a built-in local admin.
 
 > **📌 This project is a fork of [Portkey AI Gateway](https://github.com/Portkey-AI/gateway).**
-> `llmadmin-core` is built on top of the original Portkey open-source release and continues from there — it adds a local admin with metrics, the new unified `settings`+`gateway` config schema, per-modality routing, and Anthropic-compatible protocol translation out of the box. We are grateful to the Portkey team for the foundation; all upstream credit remains in [`LICENSE`](./LICENSE) and in the file headers.
+> `llmadmin-core` is built on top of the original Portkey open-source release and continues from there — it adds a local admin with metrics, the new unified `settings`+`gateway` config schema, text-generation routing, and Anthropic-compatible protocol translation out of the box. We are grateful to the Portkey team for the foundation; all upstream credit remains in [`LICENSE`](./LICENSE) and in the file headers.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 [![Forked from Portkey](https://img.shields.io/badge/fork-Portkey%20AI%20Gateway-blue)](https://github.com/Portkey-AI/gateway)
@@ -21,19 +21,19 @@ English | [中文](./README.zh-CN.md)
 
 - **Added first-class dual-protocol support.** The same gateway serves both `/v1/chat/completions` (OpenAI shape) and `/v1/messages` (Anthropic shape), with transparent cross-format translation so a client speaking either protocol can be routed to any upstream — including Anthropic-native providers reached via OpenAI-shape requests and vice versa.
 - **Hardened the test suite.** Tightened the unit/integration coverage for the request lifecycle, the protocol translator, the conditional router, and the metric store, so the behaviors we promise in the Features section stay stable across releases.
-- **Reworked the config schema.** Replaced the legacy top-level `plugins_enabled` + `integrations[]` layout with a unified `settings` + `gateway` block, adding per-modality routing tables (`text` / `image` / `video` / `audio` / `mcp`), per-provider config entries with `apiKey` / `baseUrl` / `baseUrlAnthropic` / `lastSyncedAt` / `remark`, and a `userConfig.strategy` block that drives `fallback` vs. `loadbalance` dispatch at runtime. See [`conf.example.json`](./conf.example.json) for the full shape.
+- **Reworked the config schema.** Replaced the legacy top-level `plugins_enabled` + `integrations[]` layout with a unified `settings` + `gateway` block, adding three switchable text-generation routing plans (`text`), per-provider config entries with `apiKey` / `baseUrl` / `baseUrlAnthropic` / `lastSyncedAt` / `remark`, and a `userConfig.strategy` block that drives `fallback` vs. `loadbalance` dispatch at runtime. See [`conf.example.json`](./conf.example.json) for the full shape.
 
 ## Features
 
 - **Unified interface.** One endpoint per protocol, one config schema, one set of handlers. ~80 providers are wired in the same shape, so adding a new model or swapping an upstream doesn't change the client. See [`src/handlers/`](./src/handlers/) for the per-protocol entrypoints and [`src/providers/`](./src/providers/) for the provider adapters.
 - **Dual protocol support.** `/v1/chat/completions` (OpenAI shape) and `/v1/messages` (Anthropic shape) are both first-class. Cross-format translation lives in [`src/providers/openai/messages.ts`](./src/providers/openai/messages.ts) — the entry points are [`src/handlers/chatCompletionsHandler.ts`](./src/handlers/chatCompletionsHandler.ts) and [`src/handlers/messagesHandler.ts`](./src/handlers/messagesHandler.ts).
-- **Custom model routing.** Declarative fallback and load-balance strategies via [`src/services/conditionalRouter.ts`](./src/services/conditionalRouter.ts). Per-modality routing tables (`text` / `image` / `video` / `audio` / `mcp`), per-provider custom hosts, and a `userConfig.strategy` block that decides what runs in fallback vs. load-balance mode. Add a row to `gateway.text.routing` and a matching entry in `gateway.providers` to onboard a new model.
+- **Custom model routing.** Declarative fallback and load-balance strategies via [`src/services/conditionalRouter.ts`](./src/services/conditionalRouter.ts). Text generation supports three switchable routing plans (`gateway.text.activePlan` + `gateway.text.plans['1'|'2'|'3']`) that share one provider pool while keeping independent `routing`, `userConfig`, and `smartRouting` settings. Add a row to the active plan's routing table and a matching entry in `gateway.providers` to onboard a new model.
+- **Intelligent routing (smart routing) — ✅ completed.** Assign role-based models per request: a stronger design model plans and reviews while a cheaper implement model executes. Clients choose `design`, `implement`, or `smart` via `X-LLMADMIN-TASK-MODE` and reuse session plans with `X-LLMADMIN-SESSION-ID`. Smart mode can lazily generate and inject an execution plan, use an optional classifier model for ambiguous requests, and escalate back to the design model after repeated failures. Configure it per routing plan through `gateway.text.plans.<id>.smartRouting`. See [`src/services/smartRouter/`](./src/services/smartRouter/).
 - **Usage statistics.** Per-day per-provider counts (requests, success/failure, input/output tokens, cache tokens where supported) recorded by [`src/middlewares/log/index.ts`](./src/middlewares/log/index.ts) and surfaced through the local admin. Data stays on the host — no external SaaS, no telemetry egress.
 - **Streaming.** OpenAI and Anthropic SSE formats both supported, with chunked compression in [`src/handlers/streamHandler.ts`](./src/handlers/streamHandler.ts).
 
 ### Coming soon
 
-- **Step-level intelligent routing** — route individual steps of an agent loop (not just the whole request) to the best-fit model.
 - **Prompt caching** — first-class cache layer for repeated prompts. The provider-side primitives are already wired (`prompt_cache_key`, `cache_creation_input_tokens`, `cache_read_input_tokens`); the routing layer is the next milestone.
 
 ## Quickstart
@@ -122,7 +122,9 @@ node build/start-server.js
   are useful for tests and read-only demos.
 - `USAGE_STORE=postgres` persists daily usage aggregates in
   `llmadmin_usage_daily`; `file` keeps the legacy `metrics.json` behaviour.
-- `ADMIN_TOKEN` protects `/admin/*` and `/log/stream`.
+- `ADMIN_TOKEN` protects `/admin/*` and `/log/stream`. It can be changed from the
+  UI settings page, which stores the new token in `settings.admin_token` and
+  takes precedence over the environment variable.
 - `GATEWAY_API_KEY` protects `/v1/*`; clients send
   `Authorization: Bearer <key>` or `x-api-key`.
 - Tables are created automatically on first boot.
@@ -134,8 +136,10 @@ Endpoints added for the web UI:
 | GET | `/admin/config` | gateway + unified config, version/ETag |
 | PUT | `/admin/config` | save gateway or unified document; optional `If-Match` |
 | DELETE | `/admin/config?category=` | clear one category, or the whole gateway block |
-| GET | `/admin/config/export` | full config (or `?redact=true`) |
-| POST | `/admin/config/import` | validate and replace the config |
+| GET | `/admin/admin-token` | current admin_token value, masked form, and source |
+| PUT | `/admin/admin-token` | update the stored admin_token |
+| GET | `/admin/server` | configured server port and override status |
+| PUT | `/admin/server` | update `server.port` (takes effect on restart) |
 
 `GET /admin/health` is unauthenticated (liveness); `GET /admin/ready` checks the
 config store and returns 503 when PostgreSQL is unavailable.
@@ -144,11 +148,15 @@ config store and returns 503 when PostgreSQL is unavailable.
 
 The config file (`conf.json`, gitignored) has three top-level blocks:
 
-- **`settings`** — plugin enablement, cache toggle, legacy integrations list.
+- **`settings`** — plugin enablement, cache toggle, legacy integrations list, and optional `admin_token` (set from the UI Settings page; overrides the `ADMIN_TOKEN` environment variable).
 - **`gateway.providers`** — per-provider config entries: `id`, `apiKey`, `baseUrl`, optional `baseUrlAnthropic` (for providers that speak the Anthropic protocol on a custom host), `lastSyncedAt`, free-form `remark`.
-- **`gateway.<modality>.routing`** — per-modality routing table (`text`, `image`, `video`, `audio`, `mcp`). Each row pins a `(provider, model, configId)` triple and marks whether it is a primary.
-- **`gateway.<modality>.userConfig`** — runtime strategy: `fallback` (with `on_status_codes`) or `loadbalance`, and the resolved `targets` array used to dispatch requests.
-- **`server`** — listen port and headless flag.
+- **`gateway.text.activePlan`** — active routing plan id (`1`, `2`, or `3`; defaults to `1`).
+- **`gateway.text.plans.<id>.routing`** — routing table for that plan. Each row pins a `(provider, model, configId)` triple and marks whether it is a primary.
+- **`gateway.text.plans.<id>.userConfig`** — runtime strategy: `fallback` (with `on_status_codes`) or `loadbalance`, and the resolved `targets` array used to dispatch requests.
+- **`gateway.text.plans.<id>.smartRouting`** — optional smart routing configuration for that plan.
+- **`server`** — listen port and headless flag. The port can be changed from the UI Settings page and takes effect after restart; `--port` and `PORT` take precedence over the config value.
+
+The legacy flat `gateway.text.routing` / `userConfig` / `smartRouting` shape is still accepted and automatically treated as plan `1`.
 
 Plugins listed in `settings.plugins_enabled` augment request handling. The `default` plugin is required and provides retries, fallbacks, and load balancing. The remaining plugins are guardrails (e.g. `aporia`, `sydelabs`, `pillar`, `patronus`, `pangea`, `promptsecurity`, `panw-prisma-airs`, `walledai`).
 
@@ -179,8 +187,6 @@ Every other folder under `src/providers/` (other than the two shared protocol ba
 - **More hyperscalers / direct APIs:** `azure-openai`, `bedrock`, `google-vertex-ai`, `google-openai`, `azure-ai-inference`, `workers-ai`, `sagemaker`, `lambda`
 - **More Anthropic-compatible / aggregators:** `openrouter`, `lingyi`, `mistral-ai`, `z-ai`, `krutrim`, `cerebras`, `groq`, `fireworks-ai`, `together-ai`, `hyperbolic`, `lepton`, `novita-ai`, `nebius`, `kluster-ai`, `ovhcloud`, `nscale`, `oracle`, `cometapi`, `iointelligence`, `siliconflow`, `predibase`, `sambanova`, `inference-net`
 - **Open-source / self-hosted:** `ollama`, `huggingface`, `x-ai`, `replicate`, `cohere`, `ai21`, `deepinfra`, `anyscale`, `palm`, `perplexity-ai`, `voyage`, `jina`, `nomic`, `milvus`, `qdrant`, `upstage`, `cortex`, `featherless-ai`, `lemonfox-ai`, `monsterapi`, `deepbricks`, `ncompass`, `nextbit`, `matterai`, `modal`, `triton`, `bytez`, `aibadgr`, `reka-ai`, `segmind`, `302ai`
-- **Image / 3D / audio:** `stability-ai`, `recraft-ai`, `tripo3d`, `meshy`
-
 To add a provider from this tier to the UI list, edit [`SUPPORTED_PROVIDERS`](./src/admin/config/store.ts) and follow the [Adding a new provider integration](./CONTRIBUTING.md#adding-a-new-provider-integration) guide.
 
 ## Demo sandbox mode

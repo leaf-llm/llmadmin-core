@@ -17,6 +17,7 @@ import {
 import { safeEqual, tryParseBearerToken } from './utils/auth';
 import { isDemoMode } from './demo';
 import { initUsageStore, closeUsageStore } from './storage/usageStore';
+import { resolveAdminToken } from './admin/config/adminToken';
 
 // Extract command line arguments
 const args = process.argv.slice(2);
@@ -282,7 +283,7 @@ app.get('/log/stream', async (c: Context) => {
     );
   }
 
-  const expectedToken = String(process.env.ADMIN_TOKEN || '').trim();
+  const expectedToken = await resolveAdminToken(c);
   if (expectedToken) {
     const provided =
       tryParseBearerToken(c.req.header('authorization')) ||

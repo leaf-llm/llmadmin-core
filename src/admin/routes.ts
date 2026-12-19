@@ -7,13 +7,22 @@ import { metricsStore } from '../middlewares/log';
 import Providers from '../providers/index';
 import {
   clearGatewayConfig,
-  getDefaultUiConfig,
   loadUiConfig,
   loadUnifiedConfig,
   normalizeUiConfig,
-  replaceUnifiedConfig,
   saveUnifiedConfig,
 } from './config/store';
+import {
+  getAdminTokenInfo,
+  resolveAdminToken,
+  saveStoredAdminToken,
+} from './config/adminToken';
+import {
+  DEFAULT_SERVER_PORT,
+  getServerPortOverride,
+  loadServerPort,
+  saveServerPort,
+} from './config/serverSettings';
 import {
   formatZodError,
   parseGateway,
@@ -55,11 +64,6 @@ import {
 import { ProviderId } from './types';
 
 const adminApp = new Hono();
-
-function getAdminToken(c: any): string {
-  const fromEnv = c?.env?.ADMIN_TOKEN;
-  return String(fromEnv ?? process.env.ADMIN_TOKEN ?? '').trim();
-}
 
 function isAdminAuthDisabled(): boolean {
   return ['1', 'true', 'yes', 'on'].includes(
@@ -160,7 +164,7 @@ async function adminAuth(c: any, next: any) {
     );
   }
 
-  const expected = getAdminToken(c);
+  const expected = await resolveAdminToken(c);
   if (!expected) {
     if (isProduction() && !isAdminAuthDisabled()) {
       return c.json(
@@ -189,12 +193,12 @@ async function adminAuth(c: any, next: any) {
 }
 
 // Health/readiness must stay unauthenticated for platform checks.
-adminApp.get('/health', (c) => {
+adminApp.get('/health', async (c) => {
   // The desktop webview runs on a random localhost port and calls this URL
   // cross-origin; without CORS headers useBackendHealth shows "disconnected"
   // even when the gateway is healthy.
   applyAdminCors(c);
-  const adminToken = getAdminToken(c);
+  const adminToken = await resolveAdminToken(c);
   const gatewayKeys = parseTokenList(process.env.GATEWAY_API_KEY);
   return c.json({
     ok: true,
@@ -255,6 +259,109 @@ adminApp.use(
 );
 
 // ---------------------------------------------------------------------------
+// Admin token setting
+// ---------------------------------------------------------------------------
+
+adminApp.get('/admin-token', async (c) => {
+  const info = await getAdminTokenInfo(c);
+  return c.json({ ok: true, ...info });
+});
+
+const SetAdminTokenSchema = z.object({
+  token: z.string().trim().min(1).max(500),
+});
+
+adminApp.put('/admin-token', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = SetAdminTokenSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json(
+      {
+        ok: false,
+        code: 'invalid_admin_token',
+        message: 'admin_token must be a non-empty string (max 500 chars)',
+      },
+      400
+    );
+  }
+
+  try {
+    await saveStoredAdminToken(parsed.data.token, getExpectedVersion(c));
+  } catch (e: any) {
+    if (e instanceof ConfigConflictError) {
+      return c.json(
+        { ok: false, code: 'config_conflict', message: e.message },
+        409
+      );
+    }
+    if (e instanceof ConfigReadOnlyError) {
+      return c.json({ ok: false, code: 'read_only', message: e.message }, 403);
+    }
+    throw e;
+  }
+
+  const info = await getAdminTokenInfo(c);
+  return c.json({ ok: true, ...info, version: getConfigVersion() });
+});
+
+// ---------------------------------------------------------------------------
+// Server settings (port)
+// ---------------------------------------------------------------------------
+
+adminApp.get('/server', async (c) => {
+  const port = await loadServerPort();
+  return c.json({
+    ok: true,
+    port,
+    defaultPort: DEFAULT_SERVER_PORT,
+    override: getServerPortOverride(),
+  });
+});
+
+const SetServerPortSchema = z.object({
+  port: z.coerce.number().int().min(1).max(65535),
+});
+
+adminApp.put('/server', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = SetServerPortSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json(
+      {
+        ok: false,
+        code: 'invalid_port',
+        message: 'port must be an integer between 1 and 65535',
+      },
+      400
+    );
+  }
+
+  try {
+    await saveServerPort(parsed.data.port, getExpectedVersion(c));
+  } catch (e: any) {
+    if (e instanceof ConfigConflictError) {
+      return c.json(
+        { ok: false, code: 'config_conflict', message: e.message },
+        409
+      );
+    }
+    if (e instanceof ConfigReadOnlyError) {
+      return c.json({ ok: false, code: 'read_only', message: e.message }, 403);
+    }
+    throw e;
+  }
+
+  return c.json({
+    ok: true,
+    port: parsed.data.port,
+    defaultPort: DEFAULT_SERVER_PORT,
+    override: getServerPortOverride(),
+    restartRequired: true,
+    version: getConfigVersion(),
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Config API
 // ---------------------------------------------------------------------------
 
@@ -281,12 +388,28 @@ function validateProviderUrls(gateway: any): string | null {
   return null;
 }
 
+function normalizeUnifiedDoc(doc: Record<string, any>): Record<string, any> {
+  const unified = structuredClone(doc);
+  if (unified.gateway && typeof unified.gateway === 'object') {
+    unified.gateway = normalizeUiConfig(unified.gateway);
+  }
+  if (
+    unified.settings &&
+    typeof unified.settings === 'object' &&
+    Object.prototype.hasOwnProperty.call(unified.settings, 'admin_token')
+  ) {
+    const { admin_token: _adminToken, ...settings } = unified.settings;
+    unified.settings = settings;
+  }
+  return unified;
+}
+
 function configResponse(doc: Record<string, any>, version: string) {
   return {
     ok: true,
     existed: version !== '0',
     config: normalizeUiConfig(doc.gateway),
-    unified: doc,
+    unified: normalizeUnifiedDoc(doc),
     version,
   };
 }
@@ -375,7 +498,7 @@ adminApp.put('/config', async (c) => {
 
 adminApp.delete('/config', async (c) => {
   const category = c.req.query('category');
-  const validCategories = ['text', 'image', 'video', 'audio', 'mcp'];
+  const validCategories = ['text'];
   if (category && !validCategories.includes(category)) {
     return c.json(
       {
@@ -394,7 +517,7 @@ adminApp.delete('/config', async (c) => {
     return c.json({
       ok: true,
       config: gateway,
-      unified: doc,
+      unified: normalizeUnifiedDoc(doc),
       version,
     });
   } catch (e: any) {
@@ -404,117 +527,6 @@ adminApp.delete('/config', async (c) => {
     throw e;
   }
 });
-
-function redactUnifiedConfig(doc: Record<string, any>): Record<string, any> {
-  const clone = structuredClone(doc);
-  const gateway = clone.gateway;
-  if (gateway?.providers && typeof gateway.providers === 'object') {
-    for (const configs of Object.values(gateway.providers)) {
-      if (!Array.isArray(configs)) continue;
-      for (const entry of configs) {
-        if (entry && typeof entry === 'object' && entry.apiKey) {
-          entry.apiKey = '***redacted***';
-        }
-      }
-    }
-  }
-  const credentials = clone.settings?.credentials;
-  if (credentials && typeof credentials === 'object') {
-    for (const key of Object.keys(credentials)) {
-      credentials[key] = Object.fromEntries(
-        Object.keys(credentials[key] || {}).map((field) => [
-          field,
-          '***redacted***',
-        ])
-      );
-    }
-  }
-  return clone;
-}
-
-adminApp.get('/config/export', async (c) => {
-  const { doc } = await loadUnifiedConfig();
-  const redact = c.req.query('redact') === 'true';
-  const config = redact ? redactUnifiedConfig(doc) : doc;
-  if (c.req.query('download') === '1') {
-    c.header(
-      'Content-Disposition',
-      'attachment; filename="llm-admin-conf.json"'
-    );
-  }
-  return c.json({ ok: true, config });
-});
-
-adminApp.post('/config/import', async (c) => {
-  const body = await c.req.json().catch(() => null);
-  if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    return c.json(
-      { ok: false, code: 'invalid_body', message: 'Body must be a JSON object' },
-      400
-    );
-  }
-
-  const raw = (body as any).config ?? body;
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return c.json(
-      { ok: false, code: 'invalid_config', message: 'config must be an object' },
-      400
-    );
-  }
-
-  try {
-    const looksUnified =
-      'gateway' in raw || 'settings' in raw || 'server' in raw;
-    const parsed = looksUnified
-      ? parseUnifiedConfig(raw)
-      : ({ gateway: parseGateway(raw) } as Record<string, any>);
-
-    const urlError = validateProviderUrls(parsed.gateway);
-    if (urlError) {
-      return c.json(
-        { ok: false, code: 'unsafe_provider_url', message: urlError },
-        400
-      );
-    }
-
-    await replaceUnifiedConfig(parsed as Record<string, any>, getExpectedVersion(c));
-    if (parsed.settings) clearHandlerCache();
-
-    const { version } = await loadUnifiedConfig();
-    c.header('ETag', `"${version}"`);
-    return c.json({ ok: true, version });
-  } catch (e: any) {
-    if (e instanceof z.ZodError) {
-      return c.json(
-        { ok: false, code: 'invalid_config', message: formatZodError(e) },
-        400
-      );
-    }
-    if (e instanceof ConfigConflictError) {
-      return c.json(
-        { ok: false, code: 'config_conflict', message: e.message },
-        409
-      );
-    }
-    if (e instanceof ConfigReadOnlyError) {
-      return c.json({ ok: false, code: 'read_only', message: e.message }, 403);
-    }
-    throw e;
-  }
-});
-
-// Desktop-only helper; the browser build downloads the export endpoint instead.
-adminApp.post('/config/export-file', (c) =>
-  c.json(
-    {
-      ok: false,
-      code: 'not_supported',
-      message:
-        'Server-side file export is not available in web mode; use GET /admin/config/export',
-    },
-    501
-  )
-);
 
 const UsageQuerySchema = z.object({
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
