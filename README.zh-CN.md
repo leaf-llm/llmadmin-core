@@ -21,19 +21,19 @@
 
 - **新增一等公民级别的双协议支持。** 同一个网关同时提供 `/v1/chat/completions`（OpenAI 形态）和 `/v1/messages`（Anthropic 形态），并在两种格式之间做透明转换——任意协议的客户端都可以路由到任意上游，包括用 OpenAI 形态的请求访问 Anthropic 原生服务，反之亦然。
 - **加固了测试套件。** 加强了请求生命周期、协议转换器、条件路由器、用量统计存储的单元测试与集成测试，让 Features 章节中承诺的行为在每个版本都保持稳定。
-- **重构了配置 schema。** 废弃了旧的顶层 `plugins_enabled` + `integrations[]` 结构，改为统一的 `settings` + `gateway` 块，新增文本生成路由表（`text`）、带 `apiKey` / `baseUrl` / `baseUrlAnthropic` / `lastSyncedAt` / `remark` 字段的 provider 条目，以及在运行时决定 `fallback` 还是 `loadbalance` 派发的 `userConfig.strategy` 块。完整形态见 [`conf.example.json`](./conf.example.json)。
+- **重构了配置 schema。** 废弃了旧的顶层 `plugins_enabled` + `integrations[]` 结构，改为统一的 `settings` + `gateway` 块，新增三套可切换的文本生成路由方案（`text`）、带 `apiKey` / `baseUrl` / `baseUrlAnthropic` / `lastSyncedAt` / `remark` 字段的 provider 条目，以及在运行时决定 `fallback` 还是 `loadbalance` 派发的 `userConfig.strategy` 块。完整形态见 [`conf.example.json`](./conf.example.json)。
 
 ## 功能特性
 
 - **统一接口 (Unified interface)。** 每个协议一个端点、一套配置 schema、一套 handler。约 80 个 provider 以同一形态接入，新增模型或替换上游都不会影响客户端。协议入口在 [`src/handlers/`](./src/handlers/)，provider 适配器在 [`src/providers/`](./src/providers/)。
 - **双协议支持 (Dual protocol support)。** `/v1/chat/completions`（OpenAI 形态）与 `/v1/messages`（Anthropic 形态）均为一等公民。跨格式转换逻辑位于 [`src/providers/openai/messages.ts`](./src/providers/openai/messages.ts)，入口分别是 [`src/handlers/chatCompletionsHandler.ts`](./src/handlers/chatCompletionsHandler.ts) 与 [`src/handlers/messagesHandler.ts`](./src/handlers/messagesHandler.ts)。
 - **自定义模型路由 (Custom model routing)。** 通过 [`src/services/conditionalRouter.ts`](./src/services/conditionalRouter.ts) 提供声明式的 fallback 与 loadbalance 策略。文本生成支持三套可切换的路由方案（`gateway.text.activePlan` + `gateway.text.plans['1'|'2'|'3']`），它们共享同一套 provider 配置，同时各自保存独立的 `routing`、`userConfig` 与 `smartRouting`。要接入新模型，只需在当前方案的 `routing` 中新增一行，并在 `gateway.providers` 中加入对应条目。
+- **智能路由 (Intelligent routing) —— ✅ 已完成。** 按请求角色分配模型：由能力更强的设计模型负责规划与审查，成本更低的实现模型负责执行。客户端可通过 `X-LLMADMIN-TASK-MODE` 选择 `design` / `implement` / `smart` 模式，并通过 `X-LLMADMIN-SESSION-ID` 复用会话计划。smart 模式支持惰性生成并注入执行计划、可选的分类判定模型，以及连续失败后升级回设计模型。可在每个路由方案的 `gateway.text.plans.<id>.smartRouting` 中独立配置。实现见 [`src/services/smartRouter/`](./src/services/smartRouter/)。
 - **用量统计 (Usage statistics)。** 每个 provider 每日维度的计数（请求数、成功/失败、输入/输出 token，支持处还包括缓存 token）由 [`src/middlewares/log/index.ts`](./src/middlewares/log/index.ts) 记录，并通过本地管理界面查看。数据保留在宿主机上——无外部 SaaS，无遥测外发。
 - **流式响应 (Streaming)。** 同时支持 OpenAI 与 Anthropic 的 SSE 格式，使用 [`src/handlers/streamHandler.ts`](./src/handlers/streamHandler.ts) 中的分块压缩。
 
 ### 即将推出
 
-- **Step-level intelligent routing** —— 在 agent 循环中按单步（而非整次请求）路由到最合适的模型。
 - **Prompt caching** —— 一等公民的 prompt 缓存层。Provider 侧的基础字段（`prompt_cache_key`、`cache_creation_input_tokens`、`cache_read_input_tokens`）已接入；下一步是补齐路由层。
 
 ## 快速开始
@@ -111,7 +111,7 @@ curl http://localhost:8700/admin/health
 - **`gateway.text.plans.<id>.routing`** —— 该方案的文本生成路由表。每一行固定一个 `(provider, model, configId)` 三元组，并标记它是否是主用。
 - **`gateway.text.plans.<id>.userConfig`** —— 该方案的运行时策略：`fallback`（带 `on_status_codes`）或 `loadbalance`，以及用于派发请求的 `targets` 数组。
 - **`gateway.text.plans.<id>.smartRouting`** —— 该方案可选的智能路由配置。
-- **`server`** —— 监听端口与 headless 标志。
+- **`server`** —— 监听端口与 headless 标志。端口可在管理界面设置页修改，重启后生效；`--port` 与 `PORT` 的优先级高于配置值。
 
 旧版扁平写法 `gateway.text.routing` / `userConfig` / `smartRouting` 仍然兼容，会自动视为方案 `1`。
 

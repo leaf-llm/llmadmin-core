@@ -21,19 +21,19 @@ English | [中文](./README.zh-CN.md)
 
 - **Added first-class dual-protocol support.** The same gateway serves both `/v1/chat/completions` (OpenAI shape) and `/v1/messages` (Anthropic shape), with transparent cross-format translation so a client speaking either protocol can be routed to any upstream — including Anthropic-native providers reached via OpenAI-shape requests and vice versa.
 - **Hardened the test suite.** Tightened the unit/integration coverage for the request lifecycle, the protocol translator, the conditional router, and the metric store, so the behaviors we promise in the Features section stay stable across releases.
-- **Reworked the config schema.** Replaced the legacy top-level `plugins_enabled` + `integrations[]` layout with a unified `settings` + `gateway` block, adding a text-generation routing table (`text`), per-provider config entries with `apiKey` / `baseUrl` / `baseUrlAnthropic` / `lastSyncedAt` / `remark`, and a `userConfig.strategy` block that drives `fallback` vs. `loadbalance` dispatch at runtime. See [`conf.example.json`](./conf.example.json) for the full shape.
+- **Reworked the config schema.** Replaced the legacy top-level `plugins_enabled` + `integrations[]` layout with a unified `settings` + `gateway` block, adding three switchable text-generation routing plans (`text`), per-provider config entries with `apiKey` / `baseUrl` / `baseUrlAnthropic` / `lastSyncedAt` / `remark`, and a `userConfig.strategy` block that drives `fallback` vs. `loadbalance` dispatch at runtime. See [`conf.example.json`](./conf.example.json) for the full shape.
 
 ## Features
 
 - **Unified interface.** One endpoint per protocol, one config schema, one set of handlers. ~80 providers are wired in the same shape, so adding a new model or swapping an upstream doesn't change the client. See [`src/handlers/`](./src/handlers/) for the per-protocol entrypoints and [`src/providers/`](./src/providers/) for the provider adapters.
 - **Dual protocol support.** `/v1/chat/completions` (OpenAI shape) and `/v1/messages` (Anthropic shape) are both first-class. Cross-format translation lives in [`src/providers/openai/messages.ts`](./src/providers/openai/messages.ts) — the entry points are [`src/handlers/chatCompletionsHandler.ts`](./src/handlers/chatCompletionsHandler.ts) and [`src/handlers/messagesHandler.ts`](./src/handlers/messagesHandler.ts).
 - **Custom model routing.** Declarative fallback and load-balance strategies via [`src/services/conditionalRouter.ts`](./src/services/conditionalRouter.ts). Text generation supports three switchable routing plans (`gateway.text.activePlan` + `gateway.text.plans['1'|'2'|'3']`) that share one provider pool while keeping independent `routing`, `userConfig`, and `smartRouting` settings. Add a row to the active plan's routing table and a matching entry in `gateway.providers` to onboard a new model.
+- **Intelligent routing (smart routing) — ✅ completed.** Assign role-based models per request: a stronger design model plans and reviews while a cheaper implement model executes. Clients choose `design`, `implement`, or `smart` via `X-LLMADMIN-TASK-MODE` and reuse session plans with `X-LLMADMIN-SESSION-ID`. Smart mode can lazily generate and inject an execution plan, use an optional classifier model for ambiguous requests, and escalate back to the design model after repeated failures. Configure it per routing plan through `gateway.text.plans.<id>.smartRouting`. See [`src/services/smartRouter/`](./src/services/smartRouter/).
 - **Usage statistics.** Per-day per-provider counts (requests, success/failure, input/output tokens, cache tokens where supported) recorded by [`src/middlewares/log/index.ts`](./src/middlewares/log/index.ts) and surfaced through the local admin. Data stays on the host — no external SaaS, no telemetry egress.
 - **Streaming.** OpenAI and Anthropic SSE formats both supported, with chunked compression in [`src/handlers/streamHandler.ts`](./src/handlers/streamHandler.ts).
 
 ### Coming soon
 
-- **Step-level intelligent routing** — route individual steps of an agent loop (not just the whole request) to the best-fit model.
 - **Prompt caching** — first-class cache layer for repeated prompts. The provider-side primitives are already wired (`prompt_cache_key`, `cache_creation_input_tokens`, `cache_read_input_tokens`); the routing layer is the next milestone.
 
 ## Quickstart
@@ -138,6 +138,8 @@ Endpoints added for the web UI:
 | DELETE | `/admin/config?category=` | clear one category, or the whole gateway block |
 | GET | `/admin/admin-token` | current admin_token value, masked form, and source |
 | PUT | `/admin/admin-token` | update the stored admin_token |
+| GET | `/admin/server` | configured server port and override status |
+| PUT | `/admin/server` | update `server.port` (takes effect on restart) |
 
 `GET /admin/health` is unauthenticated (liveness); `GET /admin/ready` checks the
 config store and returns 503 when PostgreSQL is unavailable.
@@ -152,7 +154,7 @@ The config file (`conf.json`, gitignored) has three top-level blocks:
 - **`gateway.text.plans.<id>.routing`** — routing table for that plan. Each row pins a `(provider, model, configId)` triple and marks whether it is a primary.
 - **`gateway.text.plans.<id>.userConfig`** — runtime strategy: `fallback` (with `on_status_codes`) or `loadbalance`, and the resolved `targets` array used to dispatch requests.
 - **`gateway.text.plans.<id>.smartRouting`** — optional smart routing configuration for that plan.
-- **`server`** — listen port and headless flag.
+- **`server`** — listen port and headless flag. The port can be changed from the UI Settings page and takes effect after restart; `--port` and `PORT` take precedence over the config value.
 
 The legacy flat `gateway.text.routing` / `userConfig` / `smartRouting` shape is still accepted and automatically treated as plan `1`.
 
