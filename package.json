@@ -1,6 +1,6 @@
 {
   "name": "llmadmin-core",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "A fast, self-hosted LLM gateway. One local binary, OpenAI- and Anthropic-compatible APIs, built-in admin and metrics — no external SaaS.",
   "license": "MIT",
