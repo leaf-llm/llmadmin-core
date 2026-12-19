@@ -484,6 +484,35 @@ describe('admin config API', () => {
     expect(infoBody.masked).toBe('new-***oken');
   });
 
+  it('reads and updates the server port setting', async () => {
+    const initial = await adminApp.request('/server', { headers: AUTH });
+    expect(initial.status).toBe(200);
+    expect((await json(initial)).port).toBe(8700);
+
+    const put = await adminApp.request('/server', {
+      method: 'PUT',
+      headers: { ...AUTH, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ port: 8787 }),
+    });
+    expect(put.status).toBe(200);
+    const saved = await json(put);
+    expect(saved.port).toBe(8787);
+    expect(saved.restartRequired).toBe(true);
+
+    const reload = await adminApp.request('/server', { headers: AUTH });
+    expect((await json(reload)).port).toBe(8787);
+
+    for (const invalidPort of [0, 70000, 'abc', 1.5]) {
+      const invalid = await adminApp.request('/server', {
+        method: 'PUT',
+        headers: { ...AUTH, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ port: invalidPort }),
+      });
+      expect(invalid.status).toBe(400);
+      expect((await json(invalid)).code).toBe('invalid_port');
+    }
+  });
+
   it('rejects an empty admin_token', async () => {
     const res = await adminApp.request('/admin-token', {
       method: 'PUT',

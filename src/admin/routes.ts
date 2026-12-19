@@ -18,6 +18,12 @@ import {
   saveStoredAdminToken,
 } from './config/adminToken';
 import {
+  DEFAULT_SERVER_PORT,
+  getServerPortOverride,
+  loadServerPort,
+  saveServerPort,
+} from './config/serverSettings';
+import {
   formatZodError,
   parseGateway,
   parseUnifiedConfig,
@@ -296,6 +302,63 @@ adminApp.put('/admin-token', async (c) => {
 
   const info = await getAdminTokenInfo(c);
   return c.json({ ok: true, ...info, version: getConfigVersion() });
+});
+
+// ---------------------------------------------------------------------------
+// Server settings (port)
+// ---------------------------------------------------------------------------
+
+adminApp.get('/server', async (c) => {
+  const port = await loadServerPort();
+  return c.json({
+    ok: true,
+    port,
+    defaultPort: DEFAULT_SERVER_PORT,
+    override: getServerPortOverride(),
+  });
+});
+
+const SetServerPortSchema = z.object({
+  port: z.coerce.number().int().min(1).max(65535),
+});
+
+adminApp.put('/server', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = SetServerPortSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json(
+      {
+        ok: false,
+        code: 'invalid_port',
+        message: 'port must be an integer between 1 and 65535',
+      },
+      400
+    );
+  }
+
+  try {
+    await saveServerPort(parsed.data.port, getExpectedVersion(c));
+  } catch (e: any) {
+    if (e instanceof ConfigConflictError) {
+      return c.json(
+        { ok: false, code: 'config_conflict', message: e.message },
+        409
+      );
+    }
+    if (e instanceof ConfigReadOnlyError) {
+      return c.json({ ok: false, code: 'read_only', message: e.message }, 403);
+    }
+    throw e;
+  }
+
+  return c.json({
+    ok: true,
+    port: parsed.data.port,
+    defaultPort: DEFAULT_SERVER_PORT,
+    override: getServerPortOverride(),
+    restartRequired: true,
+    version: getConfigVersion(),
+  });
 });
 
 // ---------------------------------------------------------------------------
