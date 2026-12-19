@@ -9,6 +9,18 @@ export type AdminTokenInfo = {
   token: string;
 };
 
+/**
+ * Desktop builds talk to a trusted local gateway process, so admin-token
+ * protection is only for web deployments. The desktop launcher passes
+ * `--desktop` when spawning the gateway binary.
+ */
+export function isDesktopRuntime(): boolean {
+  return (
+    process.argv.includes('--desktop') ||
+    (process.env.LLMADMIN_DESKTOP || '').toLowerCase() === 'true'
+  );
+}
+
 function envAdminToken(c?: any): string {
   const fromEnv = c?.env?.ADMIN_TOKEN;
   return String(fromEnv ?? process.env.ADMIN_TOKEN ?? '').trim();
@@ -35,6 +47,7 @@ export function maskAdminToken(token: string): string {
 
 /** Stored settings.admin_token wins over the ADMIN_TOKEN environment variable. */
 export async function resolveAdminToken(c?: any): Promise<string> {
+  if (isDesktopRuntime()) return '';
   const stored = await storedAdminToken();
   if (stored) return stored;
   return envAdminToken(c);

@@ -14,6 +14,7 @@ import {
 } from './config/store';
 import {
   getAdminTokenInfo,
+  isDesktopRuntime,
   resolveAdminToken,
   saveStoredAdminToken,
 } from './config/adminToken';
@@ -164,6 +165,9 @@ async function adminAuth(c: any, next: any) {
     );
   }
 
+  // Desktop opens a trusted local gateway; never lock it behind admin_token.
+  if (isDesktopRuntime()) return next();
+
   const expected = await resolveAdminToken(c);
   if (!expected) {
     if (isProduction() && !isAdminAuthDisabled()) {
@@ -204,7 +208,10 @@ adminApp.get('/health', async (c) => {
     ok: true,
     authRequired: Boolean(adminToken),
     setupRequired:
-      isProduction() && !adminToken && !isAdminAuthDisabled(),
+      isProduction() &&
+      !adminToken &&
+      !isAdminAuthDisabled() &&
+      !isDesktopRuntime(),
     gatewayAuthRequired: gatewayKeys.length > 0 || isProduction(),
     storage: (() => {
       try {

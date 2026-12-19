@@ -515,6 +515,29 @@ describe('admin config API', () => {
     }
   });
 
+  it('skips admin auth on desktop even when a token is stored', async () => {
+    const storeToken = await adminApp.request('/admin-token', {
+      method: 'PUT',
+      headers: { ...AUTH, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: 'desktop-hidden-token' }),
+    });
+    expect(storeToken.status).toBe(200);
+
+    process.argv.push('--desktop');
+    try {
+      const config = await adminApp.request('/config');
+      expect(config.status).toBe(200);
+      const health = await json(
+        await adminApp.request('/health')
+      );
+      expect(health.authRequired).toBe(false);
+      expect(health.setupRequired).toBe(false);
+    } finally {
+      const idx = process.argv.lastIndexOf('--desktop');
+      if (idx >= 0) process.argv.splice(idx, 1);
+    }
+  });
+
   it('rejects an empty admin_token', async () => {
     const res = await adminApp.request('/admin-token', {
       method: 'PUT',
