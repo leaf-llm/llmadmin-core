@@ -14,6 +14,8 @@ export type Settings = {
   presets_enabled?: Record<string, string[]>;
   /** Admin UI token persisted from the settings page. */
   admin_token?: string;
+  /** Gateway data-plane API key persisted from the settings page. */
+  gateway_api_key?: string;
 };
 
 function getDefaultSettings(): Settings {
@@ -58,6 +60,10 @@ export async function loadSettings(): Promise<Settings> {
     ...(typeof (settings as any).admin_token === 'string' &&
     (settings as any).admin_token.trim()
       ? { admin_token: (settings as any).admin_token.trim() }
+      : {}),
+    ...(typeof (settings as any).gateway_api_key === 'string' &&
+    (settings as any).gateway_api_key.trim()
+      ? { gateway_api_key: (settings as any).gateway_api_key.trim() }
       : {}),
   };
 }

@@ -37,6 +37,7 @@ import { messagesHandler } from './handlers/messagesHandler';
 import { messagesCountTokensHandler } from './handlers/messagesCountTokensHandler';
 import modelResponsesHandler from './handlers/modelResponsesHandler';
 import { adminApp } from './admin/routes';
+import { resolveGatewayKeyList } from './admin/config/gatewayKey';
 import {
   demoMiddleware,
   demoV1Authorize,
@@ -51,7 +52,6 @@ import { ensureConfigLoaded } from './storage';
 import {
   isProduction,
   isTruthy,
-  parseTokenList,
   safeEqual,
   tryParseBearerToken,
 } from './utils/auth';
@@ -170,10 +170,6 @@ app.use('*', async (c, next) => {
   return next();
 });
 
-function getGatewayKeys(): string[] {
-  return parseTokenList(process.env.GATEWAY_API_KEY);
-}
-
 function getWebSocketBearerToken(c: Context): string {
   const protocolHeader = c.req.header('sec-websocket-protocol') || '';
   for (const raw of protocolHeader.split(',')) {
@@ -199,7 +195,7 @@ app.use('/v1/*', async (c, next) => {
   }
   if (isTruthy(process.env.GATEWAY_AUTH_DISABLED)) return next();
 
-  const keys = getGatewayKeys();
+  const keys = await resolveGatewayKeyList(c);
   if (keys.length === 0) {
     if (isProduction()) {
       return c.json(
