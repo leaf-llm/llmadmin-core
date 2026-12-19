@@ -453,6 +453,7 @@ describe('admin config API', () => {
     expect(body.configured).toBe(true);
     expect(body.source).toBe('env');
     expect(body.masked).toBe('test***oken');
+    expect(body.token).toBe('test-admin-token');
   });
 
   it('updates admin_token and authenticates with the new token', async () => {
@@ -466,6 +467,7 @@ describe('admin config API', () => {
     expect(saved.ok).toBe(true);
     expect(saved.source).toBe('config');
     expect(saved.masked).toBe('new-***oken');
+    expect(saved.token).toBe('new-admin-token');
 
     const oldToken = await adminApp.request('/config', { headers: AUTH });
     expect(oldToken.status).toBe(401);

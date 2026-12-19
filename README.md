@@ -136,7 +136,7 @@ Endpoints added for the web UI:
 | GET | `/admin/config` | gateway + unified config, version/ETag |
 | PUT | `/admin/config` | save gateway or unified document; optional `If-Match` |
 | DELETE | `/admin/config?category=` | clear one category, or the whole gateway block |
-| GET | `/admin/admin-token` | current admin_token status (masked, not plaintext) |
+| GET | `/admin/admin-token` | current admin_token value, masked form, and source |
 | PUT | `/admin/admin-token` | update the stored admin_token |
 
 `GET /admin/health` is unauthenticated (liveness); `GET /admin/ready` checks the

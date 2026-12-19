@@ -6,6 +6,7 @@ export type AdminTokenInfo = {
   configured: boolean;
   source: AdminTokenSource;
   masked?: string;
+  token: string;
 };
 
 function envAdminToken(c?: any): string {
@@ -46,13 +47,19 @@ export async function getAdminTokenInfo(c?: any): Promise<AdminTokenInfo> {
       configured: true,
       source: 'config',
       masked: maskAdminToken(stored),
+      token: stored,
     };
   }
   const env = envAdminToken(c);
   if (env) {
-    return { configured: true, source: 'env', masked: maskAdminToken(env) };
+    return {
+      configured: true,
+      source: 'env',
+      masked: maskAdminToken(env),
+      token: env,
+    };
   }
-  return { configured: false, source: 'none' };
+  return { configured: false, source: 'none', token: '' };
 }
 
 export async function saveStoredAdminToken(
