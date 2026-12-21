@@ -77,6 +77,7 @@ import OracleConfig from './oracle';
 import IOIntelligenceConfig from './iointelligence';
 import AIBadgrConfig from './aibadgr';
 import OVHcloudConfig from './ovhcloud';
+import OpenCodeConfig from './opencode';
 
 const Providers: { [key: string]: ProviderConfigs } = {
   // Chinese AI providers first
@@ -156,6 +157,7 @@ const Providers: { [key: string]: ProviderConfigs } = {
   iointelligence: IOIntelligenceConfig,
   aibadgr: AIBadgrConfig,
   ovhcloud: OVHcloudConfig,
+  opencode: OpenCodeConfig,
 };
 
 export default Providers;

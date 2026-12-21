@@ -19,6 +19,7 @@ export const SUPPORTED_PROVIDERS: ProviderId[] = [
   'deepseek',
   'openai-compatible',
   'anthropic-compatible',
+  'opencode',
 ];
 
 type ProviderConfig = {

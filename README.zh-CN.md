@@ -136,6 +136,7 @@ Provider 分为两个层级。
 - `minimax` —— OpenAI、Anthropic（MiniMax 端点家族）
 - `doubao` —— OpenAI、Anthropic（字节火山引擎 Ark / 豆包）
 - `deepseek` —— OpenAI、Anthropic
+- `opencode` —— OpenCode Go（OpenAI 兼容端点 `https://opencode.ai/inference/go/openai/v1`），自动生成/透传 `x-opencode-session`，保证会话路由与 prompt 缓存稳定；base URL 可改为按量付费端点。
 
 ### 其他集成
 
