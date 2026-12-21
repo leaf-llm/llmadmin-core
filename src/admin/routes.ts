@@ -759,6 +759,24 @@ adminApp.post('/providers/:provider/test-connectivity', async (c) => {
     return c.json({ ok: false, message: 'API key is required' }, 400);
   }
 
+  if (!resolvedBaseUrl) {
+    try {
+      resolvedBaseUrl = (
+        await providerConfig.api.getBaseURL({
+          providerOptions: {
+            provider,
+            apiKey: resolvedApiKey,
+          } as any,
+          fn: 'listModels',
+          c,
+          gatewayRequestURL: '',
+        })
+      )?.trim();
+    } catch {
+      resolvedBaseUrl = undefined;
+    }
+  }
+
   const testConnectivity = async (
     resolvedBaseUrl: string | undefined,
     label: string
@@ -774,6 +792,7 @@ adminApp.post('/providers/:provider/test-connectivity', async (c) => {
     }
 
     const providerOptions = {
+      provider,
       apiKey: resolvedApiKey,
       customHost: resolvedBaseUrl,
     };
@@ -862,6 +881,25 @@ adminApp.get('/provider-models', async (c) => {
     return c.json({ object: 'list', data: [] }, 200);
   }
 
+  if (!resolvedBaseUrl) {
+    try {
+      resolvedBaseUrl =
+        (
+          await providerConfig.api.getBaseURL({
+            providerOptions: {
+              provider,
+              apiKey: resolvedApiKey,
+            } as any,
+            fn: 'listModels',
+            c,
+            gatewayRequestURL: '',
+          })
+        )?.trim() || '';
+    } catch {
+      resolvedBaseUrl = '';
+    }
+  }
+
   try {
     assertSafeProviderUrl(resolvedBaseUrl, 'Provider URL');
   } catch {
@@ -869,6 +907,7 @@ adminApp.get('/provider-models', async (c) => {
   }
 
   const providerOptions = {
+    provider,
     apiKey: resolvedApiKey,
     customHost: resolvedBaseUrl,
   };
