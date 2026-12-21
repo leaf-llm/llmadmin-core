@@ -586,6 +586,38 @@ describe('admin config API', () => {
     expect((await json(res)).code).toBe('invalid_admin_token');
   });
 
+  it('falls back to the provider default URL for OpenCode connectivity test', async () => {
+    const fetchSpy = jest
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(
+        new Response(JSON.stringify({ object: 'list', data: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      );
+    try {
+      const res = await adminApp.request(
+        '/providers/opencode/test-connectivity',
+        {
+          method: 'POST',
+          headers: { ...AUTH, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ apiKey: 'oc_sk_test' }),
+        }
+      );
+      expect(res.status).toBe(200);
+      expect((await json(res)).ok).toBe(true);
+      const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+      expect(String(url)).toBe(
+        'https://opencode.ai/inference/go/openai/v1/models'
+      );
+      const headers = init.headers as Record<string, string>;
+      expect(headers['x-opencode-session']).toMatch(/^ses_/);
+      expect(headers.Authorization).toBe('Bearer oc_sk_test');
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it('maps a stale If-Match to 409', async () => {
     const first = await adminApp.request('/config', { headers: AUTH });
     const version = (await json(first)).version;
