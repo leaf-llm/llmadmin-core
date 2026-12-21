@@ -183,6 +183,7 @@ These are the providers the local admin UI knows how to configure. They appear i
 - `minimax` — OpenAI, Anthropic (MiniMax endpoint family)
 - `doubao` — OpenAI, Anthropic (ByteDance Volcengine Ark / Doubao)
 - `deepseek` — OpenAI, Anthropic
+- `opencode` — OpenCode Go via its OpenAI-compatible endpoint (`https://opencode.ai/inference/go/openai/v1`), with automatic `x-opencode-session` creation/forwarding for stable routing and prompt caching; base URL can be overridden for pay-as-you-go.
 
 ### Other integrations
 
